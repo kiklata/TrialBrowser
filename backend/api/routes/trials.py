@@ -70,7 +70,9 @@ def trials(
         extra_clauses.append("t.lead_sponsor ILIKE :sponsor")
         params["sponsor"] = f"%{sponsor}%"
     if search:
-        extra_clauses.append("t.search_vec @@ plainto_tsquery('english', :search)")
+        extra_clauses.append(
+            "t.nct_id IN (SELECT nct_id FROM trial_search WHERE vec @@ plainto_tsquery('english', :search))"
+        )
         params["search"] = search
 
     where = ("WHERE " + " AND ".join(extra_clauses)) if extra_clauses else ""

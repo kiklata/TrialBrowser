@@ -38,7 +38,7 @@ if [ "$1" = "update" ]; then
   python3 -m pipeline.run --since "$SINCE" 2>&1 | tee "$LOG"
 
   echo ""
-  section "Rebuilding drug links"
+  section "Rebuilding drug links & search index"
   python3 - <<'PYEOF' 2>&1 | tee -a "$LOG"
 import psycopg
 conn = psycopg.connect("postgresql://trial:trial123@localhost:5432/trialbrowser")
@@ -70,6 +70,9 @@ cur.execute("""
     WHERE (i.is_noise = FALSE OR i.is_noise IS NULL)
     ON CONFLICT DO NOTHING
 """)
+conn.commit()
+# Refresh full-text search view (title + conditions + keywords)
+cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY trial_search")
 conn.commit()
 cur.execute("SELECT COUNT(*) FROM trials")
 print(f"[✓] trials: {cur.fetchone()[0]:,}")
