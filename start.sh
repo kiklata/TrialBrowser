@@ -58,7 +58,7 @@ cur.execute("""
     )
 """)
 cur.execute("UPDATE interventions SET is_noise = FALSE WHERE is_noise IS NULL")
-# Insert new trial_drugs links
+# Insert new trial_drugs links (exact + suffix + prefix matching)
 cur.execute("""
     INSERT INTO trial_drugs (nct_id, drug_id)
     SELECT DISTINCT i.nct_id, ds.drug_id
@@ -68,6 +68,17 @@ cur.execute("""
       OR lower(i.name) = lower(ds.synonym || ' injection')
       OR lower(i.name) = lower(ds.synonym || ' tablet')
     WHERE (i.is_noise = FALSE OR i.is_noise IS NULL)
+    ON CONFLICT DO NOTHING
+""")
+cur.execute("""
+    INSERT INTO trial_drugs (nct_id, drug_id)
+    SELECT DISTINCT i.nct_id, ds.drug_id
+    FROM interventions i
+    JOIN drug_synonyms ds
+      ON lower(i.name) LIKE lower(ds.synonym) || ' %'
+      OR lower(i.name) LIKE lower(ds.synonym) || '(%'
+    WHERE (i.is_noise = FALSE OR i.is_noise IS NULL)
+      AND length(ds.synonym) >= 5
     ON CONFLICT DO NOTHING
 """)
 conn.commit()

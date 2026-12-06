@@ -233,6 +233,7 @@ def load(mechs: list[dict], target_map: dict, drug_map: dict) -> None:
     # 4. Rebuild trial_drugs
     log.info("Rebuilding trial_drugs (name + synonym matching)…")
     cur.execute("TRUNCATE trial_drugs")
+    # Step 1: exact + suffix match (index-assisted, fast)
     cur.execute("""
         INSERT INTO trial_drugs (nct_id, drug_id)
         SELECT DISTINCT i.nct_id, ds.drug_id
@@ -244,6 +245,19 @@ def load(mechs: list[dict], target_map: dict, drug_map: dict) -> None:
           OR lower(i.name) = lower(ds.synonym || ' oral')
           OR lower(i.name) = lower(ds.synonym || ' subcutaneous')
         WHERE i.is_noise = FALSE OR i.is_noise IS NULL
+        ON CONFLICT DO NOTHING
+    """)
+    conn.commit()
+    # Step 2: prefix match — "Tamoxifen 40mg", "Pembrolizumab (MK-3475)" etc.
+    cur.execute("""
+        INSERT INTO trial_drugs (nct_id, drug_id)
+        SELECT DISTINCT i.nct_id, ds.drug_id
+        FROM interventions i
+        JOIN drug_synonyms ds
+          ON lower(i.name) LIKE lower(ds.synonym) || ' %'
+          OR lower(i.name) LIKE lower(ds.synonym) || '(%'
+        WHERE (i.is_noise = FALSE OR i.is_noise IS NULL)
+          AND length(ds.synonym) >= 5
         ON CONFLICT DO NOTHING
     """)
     conn.commit()
