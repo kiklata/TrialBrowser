@@ -43,6 +43,14 @@ export function TrialsList({ target, drug, search: searchProp, sponsorOverride }
   const [search,     setSearch]     = useState(searchProp ?? '')
   const [page,       setPage]       = useState(1)
 
+  // Auto-load when target/drug/sponsor props arrive (e.g. clicking target card → Trials view)
+  useEffect(() => {
+    if (target || drug || sponsorOverride) {
+      load(1, '', '', '', sponsorOverride ?? '', searchProp ?? '')
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, drug, sponsorOverride])
+
   // When the parent passes a new searchProp (Trials tab top bar), auto-load
   useEffect(() => {
     if (searchProp !== undefined) {
