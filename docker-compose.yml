@@ -1,0 +1,33 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16
+    container_name: trialbrowser-pg
+    environment:
+      POSTGRES_DB: trialbrowser
+      POSTGRES_USER: trial
+      POSTGRES_PASSWORD: trial123
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data   # 数据持久化到项目目录
+    restart: unless-stopped
+
+  api:
+    image: python:3.11-slim
+    container_name: trialbrowser-api
+    working_dir: /app
+    command: >
+      bash -c "pip install fastapi uvicorn[standard] sqlalchemy psycopg[binary]
+               python-dotenv httpx --quiet &&
+               uvicorn api.main:app --host 0.0.0.0 --port 8751 --reload"
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8751:8751"
+    environment:
+      DATABASE_URL: postgresql+psycopg://trial:trial123@db:5432/trialbrowser
+    depends_on:
+      - db
+    restart: unless-stopped

@@ -1,0 +1,115 @@
+import type { LandscapeRow, SponsorRow, ReadoutRow, TrialsResponse } from './types'
+
+// ── Types ───────────────────────────────────────────────
+export interface TargetSummary {
+  topic: string
+  full_name: string
+  drug_count: number
+  trial_count: number
+  phase3_count: number
+  recruiting_count: number
+  top_drug: string | null
+}
+
+export interface DrugSummary {
+  name: string
+  chembl_id: string
+  mechanism: string
+  targets: string[]
+  trial_count: number
+  phase3_count: number
+  recruiting_count: number
+  top_sponsor: string | null
+}
+
+export interface SponsorSearchResult {
+  sponsor: string
+  trial_count: number
+  phase3_count: number
+  recruiting_count: number
+  drugs: string[] | null
+  targets: string[] | null
+}
+
+// ── Helpers ─────────────────────────────────────────────
+const qs = (p: Record<string, string | number | undefined>) =>
+  Object.entries(p)
+    .filter(([, v]) => v !== undefined && v !== '')
+    .map(([k, v]) => `${k}=${encodeURIComponent(v!)}`)
+    .join('&')
+
+// ── Endpoints ───────────────────────────────────────────
+export async function fetchTargets(): Promise<TargetSummary[]> {
+  const r = await fetch('/api/targets')
+  return r.json()
+}
+
+export async function fetchDrugs(): Promise<DrugSummary[]> {
+  const r = await fetch('/api/drugs')
+  return r.json()
+}
+
+export async function fetchLandscape(
+  params: { target?: string; drug?: string; limit?: number }
+): Promise<LandscapeRow[]> {
+  const r = await fetch(`/api/landscape?${qs(params as Record<string, string>)}`)
+  return r.json()
+}
+
+export async function fetchSponsors(
+  params: { target?: string; drug?: string; phase?: string; limit?: number }
+): Promise<SponsorRow[]> {
+  const r = await fetch(`/api/sponsors?${qs(params as Record<string, string>)}`)
+  return r.json()
+}
+
+export async function fetchReadouts(
+  params: { target?: string; drug?: string; phase?: string }
+): Promise<ReadoutRow[]> {
+  const r = await fetch(`/api/readouts?${qs(params as Record<string, string>)}`)
+  return r.json()
+}
+
+export async function fetchTrials(
+  params: {
+    target?: string; drug?: string; sponsor?: string
+    phase?: string; status?: string; search?: string
+    page?: number; page_size?: number
+  }
+): Promise<TrialsResponse> {
+  const r = await fetch(`/api/trials?${qs(params as Record<string, string | number>)}`)
+  return r.json()
+}
+
+export interface SponsorDetail {
+  sponsor: string
+  target_count: number
+  drug_count: number
+  trial_count: number
+  phase1: number
+  phase2: number
+  phase3: number
+  phase4: number
+  observational: number
+  no_phase: number
+  recruiting: number
+  completed: number
+  targets: string[]
+  top_drugs: {
+    name: string
+    trial_count: number
+    phase3_count: number
+    targets: string[]
+  }[]
+  phase_breakdown: { phase: string; count: number }[]
+}
+
+export async function fetchSponsorDetail(name: string): Promise<SponsorDetail[]> {
+  const r = await fetch(`/api/sponsors/detail?name=${encodeURIComponent(name)}`)
+  return r.json()
+}
+
+export async function searchSponsors(name: string, limit = 20): Promise<SponsorSearchResult[]> {
+  const r = await fetch(`/api/sponsors/search?name=${encodeURIComponent(name)}&limit=${limit}`)
+  return r.json()
+}

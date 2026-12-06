@@ -1,0 +1,35 @@
+# PostgreSQL data (stays local, never pushed)
+pgdata/
+*.sql
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+.env
+
+# Node / frontend
+node_modules/
+frontend-app/dist/
+frontend/node_modules/
+frontend/dist/
+*.local
+
+# Logs
+*.log
+nohup.out
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp

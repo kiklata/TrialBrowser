@@ -1,0 +1,294 @@
+import { useState, useEffect } from 'react'
+import { fetchLandscape, fetchSponsors, fetchReadouts, fetchTargets } from './api'
+import { LandscapeTable } from './components/LandscapeTable'
+import { SponsorChart } from './components/SponsorChart'
+import { ReadoutChart } from './components/ReadoutChart'
+import { TrialsList } from './components/TrialsList'
+import { TargetsPage } from './pages/TargetsPage'
+import { DrugsPage } from './pages/DrugsPage'
+import { DrugDetailPage } from './pages/DrugDetailPage'
+import { SponsorsDetailPage } from './pages/SponsorsDetailPage'
+import type { LandscapeRow, SponsorRow, ReadoutRow } from './types'
+import './index.css'
+
+type NavTab  = 'Trials' | 'Drugs' | 'Targets' | 'Sponsors'
+type ViewTab = 'Landscape' | 'Trials' | 'Readouts'
+
+// What each nav tab's search bar label and placeholder say
+const NAV_META: Record<NavTab, { label: string; placeholder: string }> = {
+  Targets:  { label: 'Target',  placeholder: 'e.g. GLP1R, semaglutide…' },
+  Trials:   { label: 'Search',  placeholder: 'Trial title or NCT ID…' },
+  Drugs:    { label: 'Drug',    placeholder: 'e.g. Tirzepatide, Liraglutide…' },
+  Sponsors: { label: 'Sponsor', placeholder: 'e.g. Novo Nordisk, Eli Lilly…' },
+}
+
+export default function App() {
+  const [navTab,  setNavTab]  = useState<NavTab>('Targets')
+  const [viewTab, setViewTab] = useState<ViewTab>('Landscape')
+
+  // per-tab search inputs & committed queries
+  const [inputs,  setInputs]  = useState<Record<NavTab, string>>({ Targets: '', Trials: '', Drugs: '', Sponsors: '' })
+  const [queries, setQueries] = useState<Record<NavTab, string>>({ Targets: '', Trials: '', Drugs: '', Sponsors: '' })
+
+  const input = inputs[navTab]
+  const query = queries[navTab]
+
+  const setInput = (v: string) => setInputs(prev => ({ ...prev, [navTab]: v }))
+  const commit   = (v: string) => {
+    const val = v.trim()
+    if (!val) return
+    setInputs(prev  => ({ ...prev,  [navTab]: val }))
+    setQueries(prev => ({ ...prev, [navTab]: val }))
+    setViewTab('Landscape')
+  }
+  const clear = () => {
+    setInputs(prev  => ({ ...prev,  [navTab]: '' }))
+    setQueries(prev => ({ ...prev, [navTab]: '' }))
+  }
+
+  // Landscape data — keyed on "Targets" topic query only
+  const targetQuery = queries['Targets']
+  const [landscape, setLandscape] = useState<LandscapeRow[]>([])
+  const [sponsors,  setSponsors]  = useState<SponsorRow[]>([])
+  const [readouts,  setReadouts]  = useState<ReadoutRow[]>([])
+  const [lsLoading, setLsLoading] = useState(false)
+
+  useEffect(() => {
+    if (!targetQuery) return
+    setLsLoading(true)
+    Promise.all([
+      fetchLandscape({ target: targetQuery, limit: 20 }),
+      fetchSponsors({ target: targetQuery, limit: 10 }),
+      fetchReadouts({ target: targetQuery }),
+    ]).then(([l, s, r]) => {
+      setLandscape(l); setSponsors(s); setReadouts(r); setLsLoading(false)
+    })
+  }, [targetQuery])
+
+  // Sponsors tab query only — SponsorsDetailPage fetches its own data
+  const sponsorQuery = queries['Sponsors']
+
+  // Targets listing (preload for cache)
+  useEffect(() => { fetchTargets().then(() => {}) }, [])
+
+  const selectTarget = (topic: string) => {
+    setInputs(prev  => ({ ...prev,  Targets: topic }))
+    setQueries(prev => ({ ...prev, Targets: topic }))
+    setNavTab('Targets')
+    setViewTab('Landscape')
+  }
+
+  const topDrug    = landscape[0]?.drug ?? '—'
+  const topPh3     = landscape.find(r => r.drug === topDrug)?.phase3 ?? 0
+  const peakYear   = readouts.reduce<ReadoutRow | null>((b, r) => r.count > (b?.count ?? 0) ? r : b, null)
+  const totalCount = landscape.reduce((s, r) => s + r.total, 0)
+
+  const { label, placeholder } = NAV_META[navTab]
+
+  return (
+    <div className="app">
+
+      {/* ── Top navigation ───────────────────────────── */}
+      <nav className="nav">
+        <span className="nav-brand">TrialBrowser</span>
+        <div className="nav-tabs">
+          {(['Trials', 'Drugs', 'Targets', 'Sponsors'] as NavTab[]).map(t => (
+            <button key={t} className={`nav-tab ${navTab === t ? 'active' : ''}`}
+              onClick={() => setNavTab(t)}>{t}</button>
+          ))}
+        </div>
+      </nav>
+
+      {/* ── Context / search bar ────────────────────── */}
+      <div className="target-bar">
+        <span className="target-label">{label}</span>
+        {query ? (
+          <>
+            <span className="target-chip">{query}<button onClick={clear}>×</button></span>
+            <div className="search-input-wrap" style={{ marginLeft: 8 }}>
+              <input value={input} onChange={e => setInput(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && commit(input)}
+                placeholder={`Search another ${label.toLowerCase()}…`} />
+            </div>
+          </>
+        ) : (
+          <div className="search-input-wrap">
+            <input value={input} onChange={e => setInput(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && commit(input)}
+              placeholder={placeholder} />
+            <button className="btn-primary" onClick={() => commit(input)}>Search</button>
+          </div>
+        )}
+        {lsLoading && (
+          <span style={{ fontSize: 12, color: 'var(--text-4)', marginLeft: 8 }}>Loading…</span>
+        )}
+        <span className="search-hint" style={{ marginLeft: 'auto' }}>
+          Edit the search above · add words like phase 3, recruiting, or a country to narrow it
+        </span>
+      </div>
+
+      {/* ══════════════════════════════════════════════
+          TARGETS TAB
+      ══════════════════════════════════════════════ */}
+      {navTab === 'Targets' && !targetQuery && (
+        <TargetsPage onSelect={selectTarget} type="target" />
+      )}
+
+      {navTab === 'Targets' && targetQuery && (
+        <LandscapeSection
+          query={targetQuery} loading={lsLoading}
+          landscape={landscape} sponsors={sponsors} readouts={readouts}
+          totalCount={totalCount} topDrug={topDrug} topPh3={topPh3} peakYear={peakYear}
+          viewTab={viewTab} setViewTab={setViewTab}
+        />
+      )}
+
+      {/* ══════════════════════════════════════════════
+          DRUGS TAB — search by drug name, show landscape filtered to that drug
+      ══════════════════════════════════════════════ */}
+      {navTab === 'Drugs' && !query && (
+        <DrugsPage onSelect={(drug) => {
+          setInputs(prev  => ({ ...prev,  Drugs: drug }))
+          setQueries(prev => ({ ...prev, Drugs: drug }))
+          setViewTab('Landscape')
+        }} />
+      )}
+      {navTab === 'Drugs' && query && (
+        <DrugDetailPage drug={query} />
+      )}
+
+      {/* ══════════════════════════════════════════════
+          TRIALS TAB — full-text search goes straight to trial list
+      ══════════════════════════════════════════════ */}
+      {navTab === 'Trials' && !query && (
+        <EmptyState icon="🔬" title="Search trials" sub="Enter a keyword, drug name, or condition to browse matching trials." />
+      )}
+      {navTab === 'Trials' && query && (
+        <div style={{ padding: '24px 28px' }}>
+          <div className="card">
+            <div className="card-title" style={{ marginBottom: 16 }}>
+              Trials matching <span style={{ color: 'var(--indigo)' }}>"{query}"</span>
+            </div>
+            {/* Pass query as freetext search, use GLP1R as topic if we have it, else use query itself */}
+            <TrialsList target={targetQuery || undefined} search={query} />
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════════════════
+          SPONSORS TAB — search by sponsor, show their trial breakdown
+      ══════════════════════════════════════════════ */}
+      {navTab === 'Sponsors' && !sponsorQuery && (
+        <EmptyState icon="🏢" title="Search a sponsor" sub="Enter a company name to see their clinical trial portfolio." />
+      )}
+      {navTab === 'Sponsors' && sponsorQuery && (
+        <SponsorsDetailPage name={sponsorQuery} />
+      )}
+
+    </div>
+  )
+}
+
+/* ── Shared landscape section ──────────────────────── */
+function LandscapeSection({ query, target, drug, loading, landscape, sponsors, readouts,
+  totalCount, topDrug, topPh3, peakYear, viewTab, setViewTab }:
+{
+  query: string; target?: string; drug?: string; loading: boolean
+  landscape: LandscapeRow[]; sponsors: SponsorRow[]; readouts: ReadoutRow[]
+  totalCount: number; topDrug: string; topPh3: number; peakYear: ReadoutRow | null
+  viewTab: ViewTab; setViewTab: (v: ViewTab) => void
+}) {
+  return (
+    <>
+      <div className="page-heading">
+        {loading
+          ? <div className="skeleton" style={{ height: 28, width: 360 }} />
+          : <>
+              <h1>{totalCount.toLocaleString()} ongoing and finished trials</h1>
+              {topDrug !== '—' && peakYear && (
+                <p>{topDrug} leads phase 3 with {topPh3} trials. Phase 3 completions peak in {peakYear.year} ({peakYear.count}).</p>
+              )}
+            </>
+        }
+      </div>
+      <div className="view-tabs">
+        {(['Landscape', 'Trials', 'Readouts'] as ViewTab[]).map(v => (
+          <button key={v} className={`view-tab ${viewTab === v ? 'active' : ''}`}
+            onClick={() => setViewTab(v)}>{v}</button>
+        ))}
+      </div>
+      {viewTab === 'Landscape' && (
+        <div className="main">
+          <div className="left-col">
+            <div className="card">
+              <div className="card-title">Drugs by phase</div>
+              <div className="card-subtitle">Showing {landscape.length} drugs · sorted by total trials</div>
+              {loading
+                ? <div className="skeleton" style={{ height: 200 }} />
+                : landscape.length > 0
+                  ? <LandscapeTable rows={landscape} />
+                  : <p style={{ color: 'var(--text-4)', fontSize: 13 }}>No data for "{query}"</p>
+              }
+            </div>
+          </div>
+          <div className="right-col">
+            <div className="card">
+              <div className="card-title">Phase 2/3 and 3 primary completions</div>
+              <div className="card-subtitle">{readouts.length} data points, by year</div>
+              {loading ? <div className="skeleton" style={{ height: 170 }} /> : <ReadoutChart rows={readouts} />}
+            </div>
+            <div className="card">
+              <div className="card-title">Who's running Phase 2/3 and 3</div>
+              <div className="card-subtitle">Top sponsors by trial count</div>
+              {loading ? <div className="skeleton" style={{ height: 160 }} /> : <SponsorChart data={sponsors} />}
+            </div>
+          </div>
+        </div>
+      )}
+      {viewTab === 'Trials' && (
+        <div style={{ padding: '24px 28px' }}>
+          <div className="card">
+            <TrialsList target={target} drug={drug} />
+          </div>
+        </div>
+      )}
+      {viewTab === 'Readouts' && (
+        <div style={{ padding: '24px 28px' }}>
+          <div className="card">
+            <div className="card-title">Primary completion timeline</div>
+            <div className="card-subtitle">All phases · {readouts.length} years with data</div>
+            <div style={{ marginTop: 16 }}><ReadoutChart rows={readouts} /></div>
+            <table className="landscape-table" style={{ marginTop: 20 }}>
+              <thead><tr><th style={{ textAlign: 'left' }}>Year</th><th>Completions</th><th>Bar</th></tr></thead>
+              <tbody>
+                {readouts.map(r => {
+                  const max = Math.max(...readouts.map(x => x.count), 1)
+                  return (
+                    <tr key={r.year}>
+                      <td style={{ fontWeight: 600 }}>{r.year}</td>
+                      <td style={{ textAlign: 'right' }}>{r.count}</td>
+                      <td style={{ width: 200 }}>
+                        <div style={{ height: 8, width: `${(r.count / max) * 100}%`, background: 'var(--accent)', borderRadius: 4, minWidth: 2 }} />
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+/* ── Empty state ───────────────────────────────────── */
+function EmptyState({ icon, title, sub }: { icon: string; title: string; sub: string }) {
+  return (
+    <div style={{ padding: '64px 28px', textAlign: 'center' }}>
+      <div style={{ fontSize: 36, marginBottom: 12 }}>{icon}</div>
+      <p style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-2)', marginBottom: 6 }}>{title}</p>
+      <p style={{ fontSize: 13, color: 'var(--text-4)', maxWidth: 360, margin: '0 auto' }}>{sub}</p>
+    </div>
+  )
+}
