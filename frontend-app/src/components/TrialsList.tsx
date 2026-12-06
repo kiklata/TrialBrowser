@@ -1,5 +1,5 @@
 // Paginated trials list with filters + full-text search
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { fetchTrials } from '../api'
 import type { Trial, TrialsResponse } from '../types'
 
@@ -42,6 +42,15 @@ export function TrialsList({ target, drug, search: searchProp, sponsorOverride }
   const [sponsor,    setSponsor]    = useState(sponsorOverride ?? '')
   const [search,     setSearch]     = useState(searchProp ?? '')
   const [page,       setPage]       = useState(1)
+
+  // When the parent passes a new searchProp (Trials tab top bar), auto-load
+  useEffect(() => {
+    if (searchProp !== undefined) {
+      setSearch(searchProp)
+      load(1, phase, status, drugFilter, sponsor, searchProp)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchProp])
 
   const load = async (p = 1, ph = phase, st = status, dr = drugFilter, sp = sponsor, sr = search) => {
     setLoading(true)

@@ -39,7 +39,8 @@ export default function App() {
     if (!val) return
     setInputs(prev  => ({ ...prev,  [navTab]: val }))
     setQueries(prev => ({ ...prev, [navTab]: val }))
-    setViewTab('Landscape')
+    // Trials tab goes straight to results — no landscape step
+    if (navTab !== 'Trials') setViewTab('Landscape')
   }
   const clear = () => {
     setInputs(prev  => ({ ...prev,  [navTab]: '' }))
