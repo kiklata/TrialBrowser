@@ -81,6 +81,20 @@ export async function fetchRegions(
   return r.json()
 }
 
+export async function fetchStatus(
+  params: { target?: string; drug?: string }
+): Promise<{ status: string; trial_count: number }[]> {
+  const r = await fetch(`/api/status?${qs(params)}`)
+  return r.json()
+}
+
+export async function fetchConditions(
+  params: { target?: string; drug?: string; limit?: number }
+): Promise<{ condition: string; trial_count: number }[]> {
+  const r = await fetch(`/api/conditions?${qs(params as Record<string, string | number>)}`)
+  return r.json()
+}
+
 export async function fetchTrials(
   params: {
     target?: string; drug?: string; sponsor?: string

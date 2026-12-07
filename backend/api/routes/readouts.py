@@ -1,7 +1,9 @@
-"""
-/api/readouts  — primary completion counts by year, stacked by phase
-/api/regions   — trial counts by country (uses trial_countries)
-"""
+""""
+/api/readouts   — primary completion counts by year, stacked by phase
+/api/regions    — trial counts by country (uses trial_countries)
+/api/status     — trial status breakdown (recruiting/completed/…)
+/api/conditions — top indications for a target or drug
+""""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
@@ -110,6 +112,50 @@ def regions(
         JOIN trial_set ts ON ts.nct_id = tc.nct_id
         GROUP BY tc.country
         ORDER BY count DESC
+        LIMIT :limit
+    """), params).mappings().all()
+    return [dict(r) for r in rows]
+
+
+@router.get("/status")
+def trial_status(
+    target: str | None = Query(None),
+    drug:   str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Trial status breakdown for a target or drug."""
+    if not target and not drug:
+        return []
+    base, params = _trial_set_sql(target, drug)
+    rows = db.execute(text(f"""
+        SELECT coalesce(t.status, 'UNKNOWN') AS status,
+               count(DISTINCT t.nct_id) AS trial_count
+        {base}
+        GROUP BY 1
+        ORDER BY trial_count DESC
+    """), params).mappings().all()
+    return [dict(r) for r in rows]
+
+
+@router.get("/conditions")
+def conditions(
+    target: str | None = Query(None),
+    drug:   str | None = Query(None),
+    limit:  int = Query(15, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    """Top indications for a target or drug."""
+    if not target and not drug:
+        return []
+    base, params = _trial_set_sql(target, drug)
+    params["limit"] = limit
+    rows = db.execute(text(f"""
+        WITH trial_set AS (SELECT DISTINCT t.nct_id {base})
+        SELECT c.condition, COUNT(*) AS trial_count
+        FROM conditions c
+        JOIN trial_set ts ON ts.nct_id = c.nct_id
+        GROUP BY c.condition
+        ORDER BY trial_count DESC
         LIMIT :limit
     """), params).mappings().all()
     return [dict(r) for r in rows]

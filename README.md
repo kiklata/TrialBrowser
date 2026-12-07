@@ -9,25 +9,27 @@ A clinical trial intelligence platform powered by [ClinicalTrials.gov](https://c
 
 ## Screenshots
 
-| Targets | Drugs |
-|---------|-------|
-| ![Targets tab](docs/screenshot_targets.png) | ![Drugs tab](docs/screenshot_drugs.png) |
+| Targets — Landscape | Targets — Readouts |
+|---------------------|--------------------|
+| ![Targets tab](docs/screenshot_targets.png) | ![Readouts tab](docs/screenshot_readouts.png) |
 
-| Trials | Sponsors |
-|--------|----------|
-| ![Trials tab](docs/screenshot_trials.png) | ![Sponsors tab](docs/screenshot_sponsors.png) |
+| Drugs | Trials |
+|-------|--------|
+| ![Drugs tab](docs/screenshot_drugs.png) | ![Trials tab](docs/screenshot_trials.png) |
 
-| CGT (Cell & Gene Therapy) |
-|--------------------------|
-| ![CGT tab](docs/screenshot_cgt.png) |
+| Sponsors | CGT (Cell & Gene Therapy) |
+|----------|--------------------------|
+| ![Sponsors tab](docs/screenshot_sponsors.png) | ![CGT tab](docs/screenshot_cgt.png) |
 
 ## Features
 
 - **Targets** — Browse 1,800+ therapeutic targets grouped by protein family; click any target to see all drugs in development, phase breakdown, primary completion timeline, top sponsors, and trial sites by country
+  - **Landscape view**: drug × phase heatmap + completion timeline + sponsors/regions side by side
+  - **Readouts view**: 4 charts in a horizontal grid — completion timeline, trial status donut, top indications, and trial sites by country; plus top sponsors bar
 - **Drugs** — 8,600+ canonical drugs matched to ChEMBL; per-drug view shows phase heatmap, top sponsors, and paginated trial list
 - **Trials** — Full-text search across 600k+ trials; filter by phase, status, drug, sponsor; sortable columns
 - **Sponsors** — Top-100 sponsor landing page; company detail view with phase distribution chart, top drugs, target coverage, and all trials
-- **CGT** — Cell & gene therapy browser: 4,600+ trials classified by modality (Cell Therapy by cell type → technique, Gene Therapy by editing mechanism, RNA Therapy, Oncolytic Virus); detail view with target antigens, indications, completion timeline, regions, sponsors
+- **CGT** — Cell & gene therapy browser: 4,600+ trials classified by modality (Cell Therapy by cell type → technique, Gene Therapy by editing mechanism, RNA Therapy, Oncolytic Virus); detail view with target antigens, indications, completion timeline, regions, sponsors, and trial status donut
 
 ## Architecture
 
@@ -149,6 +151,8 @@ App: http://localhost:5174
 | GET | `/api/sponsors/search?name=Pfizer` | Search sponsors by name |
 | GET | `/api/readouts?target=GLP1R` | Primary completion timeline by phase |
 | GET | `/api/regions?target=GLP1R` | Trial sites by country |
+| GET | `/api/status?target=GLP1R` | Trial status breakdown (recruiting/completed/…) |
+| GET | `/api/conditions?target=GLP1R` | Top indications for a target |
 | GET | `/api/cgt/stats` | CGT modality breakdown (category + cell type) |
 | GET | `/api/cgt/targets?modality=CAR-T` | Target antigens within a CGT modality |
 | GET | `/api/cgt/trials?modality=CAR-T&target=CD19` | Paginated CGT trial list |
