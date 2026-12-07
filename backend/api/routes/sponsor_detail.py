@@ -35,7 +35,7 @@ def sponsor_detail(
                 AND t.study_type != 'OBSERVATIONAL')                             AS no_phase,
             count(DISTINCT t.nct_id) FILTER (WHERE t.status = 'RECRUITING')     AS recruiting,
             count(DISTINCT t.nct_id) FILTER (WHERE t.status = 'COMPLETED')      AS completed,
-            array_agg(DISTINCT tg.gene_symbol) FILTER (WHERE tg.gene_symbol IS NOT NULL) AS targets
+            coalesce(array_agg(DISTINCT tg.gene_symbol) FILTER (WHERE tg.gene_symbol IS NOT NULL), '{}') AS targets
         FROM trials t
         LEFT JOIN trial_drugs td  ON td.nct_id  = t.nct_id
         LEFT JOIN drugs d         ON d.id        = td.drug_id
@@ -56,8 +56,8 @@ def sponsor_detail(
             SELECT d.name,
                    count(DISTINCT t.nct_id)                                        AS trial_count,
                    count(DISTINCT t.nct_id) FILTER (WHERE t.phase = 'PHASE3')     AS phase3_count,
-                   array_agg(DISTINCT tg.gene_symbol)
-                       FILTER (WHERE tg.gene_symbol IS NOT NULL)                   AS targets
+                   coalesce(array_agg(DISTINCT tg.gene_symbol)
+                       FILTER (WHERE tg.gene_symbol IS NOT NULL), '{}')          AS targets
             FROM trials t
             JOIN trial_drugs td  ON td.nct_id  = t.nct_id
             JOIN drugs d         ON d.id        = td.drug_id

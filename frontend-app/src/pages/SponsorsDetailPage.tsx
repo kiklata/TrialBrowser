@@ -68,9 +68,9 @@ export function SponsorsDetailPage({ name }: Props) {
           {sp.target_count} target{sp.target_count !== 1 ? 's' : ''} ·{' '}
           {sp.drug_count} drug{sp.drug_count !== 1 ? 's' : ''} ·{' '}
           {sp.trial_count} trial{sp.trial_count !== 1 ? 's' : ''}
-          {sp.targets.length > 0 && (
+          {(sp.targets ?? []).length > 0 && (
             <span style={{ marginLeft: 10, color: 'var(--accent)', fontWeight: 600 }}>
-              {sp.targets.slice(0, 5).join(' · ')}{sp.targets.length > 5 ? ` +${sp.targets.length - 5}` : ''}
+              {(sp.targets ?? []).slice(0, 5).join(' · ')}{(sp.targets ?? []).length > 5 ? ` +${(sp.targets ?? []).length - 5}` : ''}
             </span>
           )}
         </p>
@@ -160,7 +160,7 @@ export function SponsorsDetailPage({ name }: Props) {
                   <tr key={d.name}>
                     <td style={{ fontWeight: 600 }}>{d.name}</td>
                     <td>
-                      {d.targets.map(t => (
+                      {(d.targets ?? []).map(t => (
                         <span key={t} style={{
                           display: 'inline-block', padding: '1px 7px', borderRadius: 10,
                           background: 'var(--accent-lt)', color: 'var(--accent)',
