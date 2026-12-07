@@ -18,6 +18,8 @@ BASE_URL = "https://clinicaltrials.gov/api/v2/studies"
 # Fields we actually store – keeps response payload small
 FIELDS = ",".join([
     "NCTId",
+    "OrgStudyId",
+    "SecondaryId",
     "BriefTitle",
     "Phase",
     "OverallStatus",
@@ -28,6 +30,8 @@ FIELDS = ",".join([
     "Condition",
     "ConditionMeshTerm",
     "Keyword",
+    "OverallOfficialName",
+    "OverallOfficialRole",
     "PrimaryCompletionDate",
     "StudyFirstPostDate",
     "LastUpdatePostDate",
@@ -113,6 +117,7 @@ def _flatten(raw: dict) -> dict:
     sponsor_mod = proto.get("sponsorCollaboratorsModule", {})
     interventions = proto.get("armsInterventionsModule", {}).get("interventions", [])
     conditions_mod = proto.get("conditionsModule", {})
+    contacts_mod = proto.get("contactsLocationsModule", {})
 
     # Phase: API returns a list like ["PHASE3"] or ["PHASE2", "PHASE3"]
     phases = design_mod.get("phases", [])
@@ -120,6 +125,20 @@ def _flatten(raw: dict) -> dict:
 
     collaborators = [
         c.get("name") for c in sponsor_mod.get("collaborators", [])
+    ]
+
+    # Protocol / sponsor IDs
+    org_study_id = id_mod.get("orgStudyIdInfo", {}).get("id")
+    secondary_ids = [
+        s.get("id") for s in id_mod.get("secondaryIdInfos", [])
+        if s.get("id")
+    ]
+
+    # Principal investigators / overall officials
+    officials = [
+        {"name": o.get("name"), "role": o.get("role")}
+        for o in contacts_mod.get("overallOfficials", [])
+        if o.get("name")
     ]
 
     return {
@@ -136,6 +155,9 @@ def _flatten(raw: dict) -> dict:
         "conditions": conditions_mod.get("conditions", []),
         "mesh_terms": conditions_mod.get("meshes", []),
         "keywords": conditions_mod.get("keywords", []),
+        "org_study_id": org_study_id,
+        "secondary_ids": secondary_ids,
+        "investigators": officials,
         "primary_completion_date": status_mod.get("primaryCompletionDateStruct", {}).get("date"),
         "start_date": status_mod.get("startDateStruct", {}).get("date"),
         "first_posted_date": status_mod.get("studyFirstPostDateStruct", {}).get("date"),

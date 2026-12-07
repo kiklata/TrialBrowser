@@ -82,6 +82,28 @@ class Collaborator(Base):
     trial = relationship("Trial", back_populates="collaborators")
 
 
+class StudyId(Base):
+    """Sponsor protocol numbers and secondary IDs (e.g. FDRT-BC017, 2021-001234-56)."""
+    __tablename__ = "study_ids"
+    __table_args__ = (UniqueConstraint("nct_id", "value"),)
+
+    id      = Column(Integer, primary_key=True, autoincrement=True)
+    nct_id  = Column(String(20), ForeignKey("trials.nct_id", ondelete="CASCADE"), nullable=False)
+    id_type = Column(String(40))   # ORG, SECONDARY, OTHER
+    value   = Column(Text, nullable=False)
+
+
+class Investigator(Base):
+    """Principal investigators and overall officials (e.g. Xiaoli Yu)."""
+    __tablename__ = "investigators"
+    __table_args__ = (UniqueConstraint("nct_id", "name"),)
+
+    id      = Column(Integer, primary_key=True, autoincrement=True)
+    nct_id  = Column(String(20), ForeignKey("trials.nct_id", ondelete="CASCADE"), nullable=False)
+    name    = Column(Text, nullable=False)
+    role    = Column(String(60))
+
+
 def get_engine(db_url: str):
     return create_engine(db_url, pool_pre_ping=True)
 

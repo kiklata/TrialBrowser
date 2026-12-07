@@ -66,7 +66,7 @@ def upsert_study(session: Session, study: dict) -> None:
     })
 
     # 2. Replace child rows: delete first, then insert
-    for table in ("interventions", "conditions", "keywords", "collaborators"):
+    for table in ("interventions", "conditions", "keywords", "collaborators", "study_ids", "investigators"):
         session.execute(text(f"DELETE FROM {table} WHERE nct_id = :nct_id"), {"nct_id": nct_id})
 
     for iv in study.get("interventions", []):
@@ -100,6 +100,32 @@ def upsert_study(session: Session, study: dict) -> None:
                 VALUES (:nct_id, :name)
                 ON CONFLICT DO NOTHING
             """), {"nct_id": nct_id, "name": collab})
+
+    # Sponsor protocol ID and secondary IDs
+    org_id = study.get("org_study_id")
+    if org_id:
+        session.execute(text("""
+            INSERT INTO study_ids (nct_id, id_type, value)
+            VALUES (:nct_id, 'ORG', :value)
+            ON CONFLICT DO NOTHING
+        """), {"nct_id": nct_id, "value": org_id})
+
+    for sec_id in study.get("secondary_ids", []):
+        if sec_id:
+            session.execute(text("""
+                INSERT INTO study_ids (nct_id, id_type, value)
+                VALUES (:nct_id, 'SECONDARY', :value)
+                ON CONFLICT DO NOTHING
+            """), {"nct_id": nct_id, "value": sec_id})
+
+    # Principal investigators / overall officials
+    for inv in study.get("investigators", []):
+        if inv.get("name"):
+            session.execute(text("""
+                INSERT INTO investigators (nct_id, name, role)
+                VALUES (:nct_id, :name, :role)
+                ON CONFLICT DO NOTHING
+            """), {"nct_id": nct_id, "name": inv["name"], "role": inv.get("role")})
 
 
 def bulk_load(

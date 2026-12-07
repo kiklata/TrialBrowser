@@ -72,10 +72,24 @@ def trials(
         extra_clauses.append("t.lead_sponsor ILIKE :sponsor")
         params["sponsor"] = f"%{sponsor}%"
     if search:
-        extra_clauses.append(
-            "t.nct_id IN (SELECT nct_id FROM trial_search WHERE vec @@ plainto_tsquery('english', :search))"
-        )
+        # Multi-strategy search:
+        # 1. FTS over trial_search (dual dictionary: english + simple for codes/names)
+        # 2. Direct NCT ID match (partial, case-insensitive)
+        # 3. ILIKE fallback on title and sponsor
+        extra_clauses.append("""(
+            t.nct_id IN (
+                SELECT nct_id FROM trial_search
+                WHERE vec @@ (
+                    websearch_to_tsquery('english', :search)
+                    || websearch_to_tsquery('simple', :search)
+                )
+            )
+            OR t.nct_id ILIKE :search_ilike
+            OR t.title ILIKE :search_ilike
+            OR t.lead_sponsor ILIKE :search_ilike
+        )""")
         params["search"] = search
+        params["search_ilike"] = f"%{search}%"
 
     where = ("WHERE " + " AND ".join(extra_clauses)) if extra_clauses else ""
 

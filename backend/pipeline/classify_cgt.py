@@ -64,6 +64,20 @@ MODALITY_PATTERNS: list[tuple[str, list[str]]] = [
         r'tisagenlecleucel', r'lisocabtagene',
         r'ciltacabtagene', r'idecabtagene', r'brexucabtagene',
         r'obecabtagene', r'obe-cel',
+        # Named CAR-T development codes seen in interventions
+        r'\bbb2121\b', r'\bbb21217\b',            # ide-cel (Abecma)
+        r'\bjnj-68284528\b', r'\bcarvykti\b',     # cilta-cel
+        r'\bkyv-\d+\b',                           # Kyverna CAR-Ts
+        r'\bcnct19\b', r'\bbz019\b',              # CD19 CAR-Ts
+        r'\bcc-97540\b', r'\bcc-98633\b',         # BMS/Calgene CAR-Ts
+        r'\bcaba-201\b', r'\bdsg3-caart\b',       # Cabaletta CAART
+        r'\blb1901\b', r'\blb1908\b', r'\blb2102\b',  # Legend Biotech CAR-Ts
+        r'\bcyad-\d+\b',                          # Celyad CAR-Ts
+        r'\bct048\b', r'\bct041\b',               # Carsgen/CT048 CLDN18.2
+        r'\bori-c\d+\b',                          # Oric CAR-Ts
+        r'\btmpsma-02\b',
+        r'\bmc-arh\d+\b',                         # MCARH109-style
+        r'\bgycar\b', r'\btagar\b', r'\bagar\b.*t.?cell',
     ]),
     ('TCR-T', [
         r'\btcr[-\s]?t\b',
@@ -95,6 +109,8 @@ MODALITY_PATTERNS: list[tuple[str, list[str]]] = [
         r'nk.*chimeric antigen receptor',
         r'car.*natural killer',
         r'FT596', r'FT576',
+        r'\bnkx0\d+\b',                           # Nkarta NKX019 etc.
+        r'\bsynkir[-\s]?\d+\b',                   # SynKIR-110, -310
     ]),
     ('NK', [
         r'\bnk cell',
@@ -138,7 +154,8 @@ MODALITY_PATTERNS: list[tuple[str, list[str]]] = [
         r'car[-\s]?mac\b',
         r'car[-\s]?mono\b',
         r'car.*macrophage',
-        r'ct-0508',
+        r'car[-\s]?monocyte',
+        r'ct-0508', r'ct-0525',
     ]),
     ('DC Vaccine', [
         r'dendritic cell',
@@ -368,6 +385,21 @@ CELL_MODALITIES = {
 AUTOLOGOUS_RE = re.compile(r'autolog|自体', re.IGNORECASE)
 ALLOGENEIC_RE = re.compile(r'allogene|allogenic|universal|off.the.shelf|ipsc|\bucar|allograft', re.IGNORECASE)
 
+# Titles that mention CGT only as context (prior/concurrent therapy), not as the study drug.
+# Used in Pass 3 to avoid false-positive title-based classification.
+_FOLLOWUP_TITLE_RE = re.compile(
+    r'\b(after|post[\s-]|following|relapsed after|progression after|salvage after|'
+    r'prevention of|management of|treatment of .{0,40}(toxicit|syndrome|complication)|'
+    r'imaging|predict\w*|detect\w*|monitoring|biomarker)\b'
+    r'.{0,60}'
+    r'\b(car[-\s]?t|car[-\s]?nk|chimeric antigen receptor|cell therap|cgt)\b'
+    r'|'
+    r'\b(car[-\s]?t|car[-\s]?nk|chimeric antigen receptor|cell therap)\b'
+    r'.{0,40}'
+    r'\b(associated|induced|related|toxicit|syndrome|complication)\b',
+    re.IGNORECASE,
+)
+
 COMPILED_MODALITIES = [
     (mod, [re.compile(p, re.IGNORECASE) for p in pats])
     for mod, pats in MODALITY_PATTERNS
@@ -484,6 +516,62 @@ def main():
         """, p2_inserts)
         conn.commit()
     log.info("Pass 2: added %d rows", len(p2_inserts))
+
+    # ── Pass 3: title-based fallback for opaque-code interventions ─────────
+    # Many CGT trials register their product under an internal code
+    # (CT-0525, JNJ-68284528, BZ019, …) that matches no intervention-name
+    # pattern. When the trial TITLE clearly names the modality, classify
+    # from the title instead.
+    # Safeguards against false positives (trials that only mention CGT as
+    # context — e.g. "Nivolumab for relapse post CAR-T"):
+    #   1. Trial must have ≥1 BIOLOGICAL/GENETIC/COMBINATION_PRODUCT intervention
+    #   2. Title must not look like a follow-up/supportive-care study
+    cur.execute("""
+        SELECT t.nct_id, t.title,
+               (SELECT iv.name FROM interventions iv
+                 WHERE iv.nct_id = t.nct_id
+                   AND iv.type IN ('BIOLOGICAL','GENETIC','COMBINATION_PRODUCT')
+                   AND (iv.is_noise = FALSE OR iv.is_noise IS NULL)
+                 ORDER BY (iv.type = 'GENETIC') DESC, length(iv.name) ASC
+                 LIMIT 1) AS best_iv
+        FROM trials t
+        WHERE t.nct_id NOT IN (SELECT DISTINCT nct_id FROM cgt_annotations)
+          AND t.title IS NOT NULL
+          AND EXISTS (
+                SELECT 1 FROM interventions iv
+                WHERE iv.nct_id = t.nct_id
+                  AND iv.type IN ('BIOLOGICAL','GENETIC','COMBINATION_PRODUCT')
+                  AND (iv.is_noise = FALSE OR iv.is_noise IS NULL))
+    """)
+    title_rows = cur.fetchall()
+    log.info("Pass 3: checking %d unclassified trials via title", len(title_rows))
+
+    p3_inserts: list[tuple] = []
+    for nct_id, title, best_iv in title_rows:
+        if not title or not best_iv:
+            continue
+        # Skip follow-up / supportive-care studies
+        if _FOLLOWUP_TITLE_RE.search(title):
+            continue
+        modality, antigen, is_auto = classify(title)
+        if not modality:
+            continue
+        category, cell_type = MODALITY_TO_META.get(modality, (None, None))
+        p3_inserts.append((nct_id, best_iv, modality, antigen, is_auto, category, cell_type))
+        modality_counts[modality] += 1
+
+    if p3_inserts:
+        cur.executemany("""
+            INSERT INTO cgt_annotations
+              (nct_id, intervention_name, modality, target_antigen, is_autologous, category, cell_type)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (nct_id, intervention_name) DO UPDATE
+              SET modality=EXCLUDED.modality, target_antigen=EXCLUDED.target_antigen,
+                  is_autologous=EXCLUDED.is_autologous, category=EXCLUDED.category,
+                  cell_type=EXCLUDED.cell_type
+        """, p3_inserts)
+        conn.commit()
+    log.info("Pass 3: added %d rows via title classification", len(p3_inserts))
 
     # ── Stats ────────────────────────────────────────────────────────────────
     for mod, cnt in modality_counts.most_common():
