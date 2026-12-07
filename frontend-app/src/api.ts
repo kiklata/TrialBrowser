@@ -151,6 +151,11 @@ export async function fetchCgtTrials(params: {
   return r.json()
 }
 
+export async function fetchCgtStatus(modality: string): Promise<{ status: string; trial_count: number }[]> {
+  const r = await fetch(`/api/cgt/status?modality=${encodeURIComponent(modality)}`)
+  return r.json()
+}
+
 export async function fetchCgtConditions(modality: string, limit = 15): Promise<{ condition: string; trial_count: number }[]> {
   const r = await fetch(`/api/cgt/conditions?modality=${encodeURIComponent(modality)}&limit=${limit}`)
   return r.json()

@@ -1,7 +1,7 @@
 // CGT (Cell & Gene Therapy) tab — two-level landing: category → cell_type → modality
 import { useEffect, useState } from 'react'
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from 'recharts'
-import { fetchCgtStats, fetchCgtTargets, fetchCgtTrials, fetchCgtConditions, fetchCgtSponsors, fetchReadouts, fetchRegions } from '../api'
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine, PieChart, Pie, Legend as PieLegend } from 'recharts'
+import { fetchCgtStats, fetchCgtTargets, fetchCgtTrials, fetchCgtConditions, fetchCgtSponsors, fetchCgtStatus, fetchReadouts, fetchRegions } from '../api'
 import type { CgtStat, CgtTargetRow, CgtTrial, ReadoutRow, RegionRow } from '../types'
 
 // Modality icons
@@ -239,6 +239,62 @@ function RegionsBarChart({ rows }: { rows: RegionRow[] }) {
   )
 }
 
+const STATUS_COLORS: Record<string, string> = {
+  RECRUITING:            '#16a34a',
+  COMPLETED:             '#6b7280',
+  ACTIVE_NOT_RECRUITING: '#3b82f6',
+  NOT_YET_RECRUITING:    '#f59e0b',
+  TERMINATED:            '#dc2626',
+  WITHDRAWN:             '#e879f9',
+  SUSPENDED:             '#f97316',
+  UNKNOWN:               '#d1d5db',
+}
+const STATUS_LABEL: Record<string, string> = {
+  RECRUITING:            'Recruiting',
+  COMPLETED:             'Completed',
+  ACTIVE_NOT_RECRUITING: 'Active',
+  NOT_YET_RECRUITING:    'Not yet',
+  TERMINATED:            'Terminated',
+  WITHDRAWN:             'Withdrawn',
+  SUSPENDED:             'Suspended',
+  UNKNOWN:               'Unknown',
+}
+
+function StatusDonut({ rows }: { rows: { status: string; trial_count: number }[] }) {
+  if (!rows.length) return null
+  const data = rows.map(r => ({
+    name: STATUS_LABEL[r.status] ?? r.status,
+    value: r.trial_count,
+    fill: STATUS_COLORS[r.status] ?? '#d1d5db',
+  }))
+  return (
+    <ResponsiveContainer width="100%" height={170}>
+      <PieChart>
+        <Pie
+          data={data}
+          cx="50%"
+          cy="50%"
+          innerRadius={40}
+          outerRadius={62}
+          paddingAngle={2}
+          dataKey="value"
+        >
+          {data.map((d, i) => <Cell key={i} fill={d.fill} />)}
+        </Pie>
+        <Tooltip
+          contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 11 }}
+          formatter={(v: number) => [v.toLocaleString(), '']}
+        />
+        <PieLegend
+          iconType="circle"
+          iconSize={7}
+          wrapperStyle={{ fontSize: 10 }}
+        />
+      </PieChart>
+    </ResponsiveContainer>
+  )
+}
+
 /* ── Detail view ── */
 function CgtDetail({ stat, onBack }: { stat: CgtStat; onBack: () => void }) {
   const [targets, setTargets] = useState<CgtTargetRow[]>([])
@@ -247,6 +303,7 @@ function CgtDetail({ stat, onBack }: { stat: CgtStat; onBack: () => void }) {
   const [sponsors, setSponsors] = useState<{ sponsor: string; trial_count: number }[]>([])
   const [readouts, setReadouts] = useState<ReadoutRow[]>([])
   const [regions, setRegions] = useState<RegionRow[]>([])
+  const [statusData, setStatusData] = useState<{ status: string; trial_count: number }[]>([])
   const [chartsLoading, setChartsLoading] = useState(true)
 
   useEffect(() => {
@@ -257,8 +314,9 @@ function CgtDetail({ stat, onBack }: { stat: CgtStat; onBack: () => void }) {
       fetchCgtSponsors(stat.modality, 10),
       fetchReadouts({ cgt_modality: stat.modality }),
       fetchRegions({ cgt_modality: stat.modality, limit: 10 }),
-    ]).then(([c, s, r, rg]) => {
-      setConditions(c); setSponsors(s); setReadouts(r); setRegions(rg)
+      fetchCgtStatus(stat.modality),
+    ]).then(([c, s, r, rg, st]) => {
+      setConditions(c); setSponsors(s); setReadouts(r); setRegions(rg); setStatusData(st)
       setChartsLoading(false)
     })
   }, [stat.modality])
@@ -325,13 +383,29 @@ function CgtDetail({ stat, onBack }: { stat: CgtStat; onBack: () => void }) {
               }
             </div>
 
-            {/* Phase donut summary */}
+            {/* Phase bar + status pie */}
             <div className="card" style={{ flex: '1 1 0' }}>
               <div className="card-title">Trials by phase</div>
               <div className="card-subtitle">All {stat.trial_count.toLocaleString()} trials</div>
               {chartsLoading
                 ? <div className="skeleton" style={{ height: 160 }} />
                 : <PhaseBarChart stat={stat} />
+              }
+            </div>
+
+            {/* Status donut */}
+            <div className="card" style={{ flex: '1 1 0' }}>
+              <div className="card-title">Trial status</div>
+              <div className="card-subtitle">
+                {statusData.length > 0 && statusData.find(s => s.status === 'TERMINATED')
+                  ? <span style={{ color: 'var(--accent)' }}>
+                      {statusData.find(s => s.status === 'TERMINATED')!.trial_count} terminated
+                    </span>
+                  : 'No terminated trials'}
+              </div>
+              {chartsLoading
+                ? <div className="skeleton" style={{ height: 160 }} />
+                : <StatusDonut rows={statusData} />
               }
             </div>
           </div>

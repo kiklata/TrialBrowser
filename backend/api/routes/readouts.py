@@ -154,3 +154,22 @@ def cgt_sponsors(
         LIMIT :limit
     """), {"modality": modality, "limit": limit}).mappings().all()
     return [dict(r) for r in rows]
+
+
+@router.get("/cgt/status")
+def cgt_status(
+    modality: str = Query(...),
+    db: Session = Depends(get_db),
+):
+    """Trial status breakdown (recruiting/completed/terminated/…) for a CGT modality."""
+    rows = db.execute(text("""
+        SELECT
+            coalesce(t.status, 'UNKNOWN') AS status,
+            count(DISTINCT t.nct_id) AS trial_count
+        FROM cgt_annotations ca
+        JOIN trials t ON t.nct_id = ca.nct_id
+        WHERE ca.modality = :modality
+        GROUP BY 1
+        ORDER BY trial_count DESC
+    """), {"modality": modality}).mappings().all()
+    return [dict(r) for r in rows]
