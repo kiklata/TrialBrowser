@@ -129,61 +129,74 @@ def main():
     log.info("Loaded %d existing drug_targets, %d targets, %d drug name variants",
              len(existing_links), len(gene_to_id), len(name_to_drug_id))
 
-    # Query: for each (intervention_name, keyword) pair in same trial,
-    # infer target from keyword, resolve drug from name
+    # Query: per trial, collect all drug_ids AND all keyword-inferred genes
+    # Only link a drug to a gene if NO OTHER curated drug in that trial already has that link
+    # (avoids acetaminophen → MTOR in combo trials where everolimus is the real target)
     cur.execute("""
-        SELECT DISTINCT i.name, k.keyword
+        SELECT i.nct_id, i.name, k.keyword
         FROM interventions i
         JOIN keywords k ON k.nct_id = i.nct_id
         WHERE i.type IN ('DRUG','BIOLOGICAL')
           AND (i.is_noise = FALSE OR i.is_noise IS NULL)
           AND length(i.name) BETWEEN 3 AND 60
-        ORDER BY i.name
+        ORDER BY i.nct_id
     """)
     rows = cur.fetchall()
-    log.info("Processing %d (drug, keyword) pairs…", len(rows))
+    log.info("Processing %d (trial, drug, keyword) rows…", len(rows))
 
-    new_links = 0
-    skipped_existing = 0
-    skipped_no_gene = 0
-    skipped_no_drug = 0
+    # Group by trial: nct_id -> { drug_id -> set, gene -> set }
+    from collections import defaultdict
+    trial_drugs: dict[str, set[int]] = defaultdict(set)
+    trial_genes: dict[str, set[str]] = defaultdict(set)
+    trial_drug_gene: dict[str, dict[str, set[int]]] = defaultdict(lambda: defaultdict(set))
 
-    new_dt: set[tuple[int, int]] = set()
-
-    for drug_name, keyword in rows:
+    for nct_id, drug_name, keyword in rows:
         gene = gene_from_keyword(keyword)
-        if not gene:
-            skipped_no_gene += 1
-            continue
-
-        # Resolve drug_id
         drug_id = name_to_drug_id.get(drug_name.lower())
         if not drug_id:
-            # Try splitting on first word
-            first_word = drug_name.split()[0].lower() if ' ' in drug_name else None
-            if first_word:
-                drug_id = name_to_drug_id.get(first_word)
-        if not drug_id:
-            skipped_no_drug += 1
-            continue
+            first = drug_name.split()[0].lower() if ' ' in drug_name else None
+            if first:
+                drug_id = name_to_drug_id.get(first)
+        if gene and drug_id:
+            trial_drug_gene[nct_id][gene].add(drug_id)
+        if drug_id:
+            trial_drugs[nct_id].add(drug_id)
+        if gene:
+            trial_genes[nct_id].add(gene)
 
-        # Resolve target_id
-        target_id = gene_to_id.get(gene)
-        if not target_id:
-            skipped_no_drug += 1
-            continue
+    # For each trial+gene: if exactly 1 drug in that trial is linked to that gene
+    # via keyword → allow it. If multiple drugs or the gene is already covered by
+    # a curated drug in the trial → skip (keyword is about the curated drug, not the new one)
+    new_dt: set[tuple[int, int]] = set()
+    skipped_existing = 0
+    skipped_ambiguous = 0
 
-        pair = (drug_id, target_id)
-        if pair in existing_links or pair in new_dt:
-            skipped_existing += 1
-            continue
+    for nct_id, gene_map in trial_drug_gene.items():
+        for gene, drug_ids in gene_map.items():
+            target_id = gene_to_id.get(gene)
+            if not target_id:
+                continue
+            # Check if any curated drug in this trial already covers this target
+            curated_covers = any((did, target_id) in existing_links for did in trial_drugs[nct_id])
+            if curated_covers:
+                skipped_ambiguous += len(drug_ids)
+                continue
+            # Only link if exactly 1 drug candidate for this gene in this trial
+            if len(drug_ids) == 1:
+                drug_id = next(iter(drug_ids))
+                pair = (drug_id, target_id)
+                if pair in existing_links:
+                    skipped_existing += 1
+                    continue
+                new_dt.add(pair)
+            else:
+                skipped_ambiguous += len(drug_ids)
 
-        new_dt.add(pair)
-        new_links += 1
+    new_links = len(new_dt)
 
     log.info("Keyword inference: %d new drug_target links to insert", new_links)
-    log.info("  skipped (existing): %d, no gene: %d (most), no drug: %d",
-             skipped_existing, skipped_no_gene, skipped_no_drug)
+    log.info("  skipped (existing): %d, ambiguous/curated-covered: %d",
+             skipped_existing, skipped_ambiguous)
 
     # Insert new links with source='keyword'
     for drug_id, target_id in new_dt:
