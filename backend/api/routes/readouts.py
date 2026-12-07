@@ -1,9 +1,9 @@
-""""
+"""
 /api/readouts   — primary completion counts by year, stacked by phase
 /api/regions    — trial counts by country (uses trial_countries)
 /api/status     — trial status breakdown (recruiting/completed/…)
 /api/conditions — top indications for a target or drug
-""""
+"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
