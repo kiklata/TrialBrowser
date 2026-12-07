@@ -11,9 +11,9 @@ A clinical trial intelligence platform powered by [ClinicalTrials.gov](https://c
 |---------|-------|
 | ![Targets tab](docs/screenshot_targets.png) | ![Drugs tab](docs/screenshot_drugs.png) |
 
-| Trials | Sponsors |
-|--------|----------|
-| ![Trials tab](docs/screenshot_trials.png) | ![Sponsors tab](docs/screenshot_sponsors.png) |
+| Sponsors | CGT |
+|----------|-----|
+| ![Sponsors tab](docs/screenshot_sponsors.png) | ![CGT tab](docs/screenshot_cgt.png) |
 
 ## Features
 
@@ -21,6 +21,7 @@ A clinical trial intelligence platform powered by [ClinicalTrials.gov](https://c
 - **Drugs** — 8,600+ canonical drugs matched to ChEMBL; per-drug view shows phase heatmap, top sponsors, and paginated trial list
 - **Trials** — Full-text search across 600k+ trials; filter by phase, status, drug, sponsor; sortable columns
 - **Sponsors** — Top-100 sponsor landing page; company detail view with phase distribution chart, top drugs, target coverage, and all trials
+- **CGT** — Cell & gene therapy browser: 4,600+ trials classified by modality (Cell Therapy by cell type → technique, Gene Therapy by editing mechanism, RNA Therapy, Oncolytic Virus); detail view with target antigens, indications, completion timeline, regions, sponsors
 
 ## Architecture
 
@@ -142,6 +143,11 @@ App: http://localhost:5174
 | GET | `/api/sponsors/search?name=Pfizer` | Search sponsors by name |
 | GET | `/api/readouts?target=GLP1R` | Primary completion timeline by phase |
 | GET | `/api/regions?target=GLP1R` | Trial sites by country |
+| GET | `/api/cgt/stats` | CGT modality breakdown (category + cell type) |
+| GET | `/api/cgt/targets?modality=CAR-T` | Target antigens within a CGT modality |
+| GET | `/api/cgt/trials?modality=CAR-T&target=CD19` | Paginated CGT trial list |
+| GET | `/api/cgt/conditions?modality=CAR-T` | Top indications for a CGT modality |
+| GET | `/api/cgt/sponsors?modality=CAR-T` | Top sponsors for a CGT modality |
 
 ## Data Sources
 

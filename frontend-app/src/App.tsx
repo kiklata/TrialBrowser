@@ -27,8 +27,17 @@ const NAV_META: Record<NavTab, { label: string; placeholder: string }> = {
 }
 
 export default function App() {
-  const [navTab,  setNavTab]  = useState<NavTab>('Targets')
+  // Sync navTab with URL hash for direct linking and screenshots
+  const hashTab = (window.location.hash.slice(1) as NavTab) || 'Targets'
+  const [navTab,  setNavTab]  = useState<NavTab>(
+    ['Trials','Drugs','Targets','Sponsors','CGT'].includes(hashTab) ? hashTab : 'Targets'
+  )
   const [viewTab, setViewTab] = useState<ViewTab>('Landscape')
+
+  const switchTab = (t: NavTab) => {
+    setNavTab(t)
+    window.location.hash = t
+  }
 
   // per-tab search inputs & committed queries
   const [inputs,  setInputs]  = useState<Record<NavTab, string>>({ Targets: '', Trials: '', Drugs: '', Sponsors: '', CGT: '' })
@@ -81,7 +90,7 @@ export default function App() {
   const selectTarget = (topic: string) => {
     setInputs(prev  => ({ ...prev,  Targets: topic }))
     setQueries(prev => ({ ...prev, Targets: topic }))
-    setNavTab('Targets')
+    switchTab('Targets')
     setViewTab('Landscape')
   }
 
@@ -107,7 +116,7 @@ export default function App() {
         <div className="nav-tabs">
           {(['Trials', 'Drugs', 'Targets', 'Sponsors', 'CGT'] as NavTab[]).map(t => (
             <button key={t} className={`nav-tab ${navTab === t ? 'active' : ''}`}
-              onClick={() => setNavTab(t)}>{t}</button>
+              onClick={() => switchTab(t)}>{t}</button>
           ))}
         </div>
       </nav>
