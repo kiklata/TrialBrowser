@@ -18,6 +18,17 @@ export interface SponsorRow {
 
 export interface ReadoutRow {
   year: number
+  phase1: number
+  phase2: number
+  phase3: number
+  phase4: number
+  no_phase: number
+  observational: number
+  count: number
+}
+
+export interface RegionRow {
+  country: string
   count: number
 }
 

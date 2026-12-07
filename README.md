@@ -2,17 +2,25 @@
 
 A clinical trial intelligence platform powered by [ClinicalTrials.gov](https://clinicaltrials.gov) data. Browse, filter, and analyze 600,000+ trials by drug, target, sponsor, and indication.
 
-![TrialBrowser screenshot](docs/screenshot.png)
-
 ![Stack](https://img.shields.io/badge/stack-FastAPI%20%7C%20PostgreSQL%20%7C%20React-blue)
 ![Data](https://img.shields.io/badge/data-ClinicalTrials.gov%20API%20v2-green)
 
+## Screenshots
+
+| Targets | Drugs |
+|---------|-------|
+| ![Targets tab](docs/screenshot_targets.png) | ![Drugs tab](docs/screenshot_drugs.png) |
+
+| Trials | Sponsors |
+|--------|----------|
+| ![Trials tab](docs/screenshot_trials.png) | ![Sponsors tab](docs/screenshot_sponsors.png) |
+
 ## Features
 
-- **Targets** — Browse therapeutic targets (e.g. GLP1R); see all drugs in development, their phases, and top sponsors
-- **Drugs** — Per-drug view: phase breakdown, primary completion timeline, top sponsors
-- **Trials** — Full-text search across 600k+ trials; filter by phase, status, sponsor
-- **Sponsors** — Company-level dashboard: trial count, phase distribution, top drugs, target coverage
+- **Targets** — Browse 1,800+ therapeutic targets grouped by protein family; click any target to see all drugs in development, phase breakdown, primary completion timeline, top sponsors, and trial sites by country
+- **Drugs** — 8,600+ canonical drugs matched to ChEMBL; per-drug view shows phase heatmap, top sponsors, and paginated trial list
+- **Trials** — Full-text search across 600k+ trials; filter by phase, status, drug, sponsor; sortable columns
+- **Sponsors** — Top-100 sponsor landing page; company detail view with phase distribution chart, top drugs, target coverage, and all trials
 
 ## Architecture
 
@@ -39,11 +47,14 @@ frontend-app/          ← React + TypeScript + Vite (port 5174)
 | `trials` | 600k+ studies from ClinicalTrials.gov |
 | `interventions` | Drugs/devices per trial |
 | `conditions` | Indications per trial |
-| `drugs` | Canonical drug list (from ChEMBL) |
-| `targets` | Canonical targets (e.g. GLP1R = CHEMBL1784) |
-| `drug_targets` | N:N drug ↔ target relationships |
+| `drugs` | Canonical drug list (matched via ChEMBL 37) |
+| `drug_synonyms` | Brand names, INN variants, research codes |
+| `targets` | Canonical targets with family grouping |
+| `drug_targets` | N:N drug ↔ target relationships (source: chembl/opentargets/keyword) |
 | `trial_drugs` | N:N trial ↔ canonical drug links |
-| `drug_synonyms` | Brand names, INN variants |
+| `trial_countries` | Trial site countries (backfilled from CT.gov API) |
+| `mv_targets` | Materialized view — target list with aggregated stats (~26 ms) |
+| `mv_drugs` | Materialized view — drug list with aggregated stats |
 
 ## Quick Start
 
@@ -121,13 +132,16 @@ App: http://localhost:5174
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/targets` | List all canonical targets |
+| GET | `/api/targets` | List all canonical targets (from materialized view, ~26 ms) |
 | GET | `/api/drugs` | List canonical drugs with trial counts |
 | GET | `/api/landscape?target=GLP1R` | Drug × phase heatmap data |
-| GET | `/api/trials?drug=semaglutide&phase=PHASE3` | Paginated trial list |
+| GET | `/api/trials?drug=semaglutide&phase=PHASE3` | Paginated trial list (sortable) |
 | GET | `/api/sponsors?target=GLP1R` | Top sponsors by trial count |
+| GET | `/api/sponsors/top?limit=100` | Global top sponsors — landing page |
 | GET | `/api/sponsors/detail?name=Novo+Nordisk` | Full sponsor dashboard |
-| GET | `/api/readouts?target=GLP1R` | Primary completion timeline |
+| GET | `/api/sponsors/search?name=Pfizer` | Search sponsors by name |
+| GET | `/api/readouts?target=GLP1R` | Primary completion timeline by phase |
+| GET | `/api/regions?target=GLP1R` | Trial sites by country |
 
 ## Data Sources
 

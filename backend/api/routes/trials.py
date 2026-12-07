@@ -28,6 +28,8 @@ def trials(
     phase:     str | None = Query(None),
     status:    str | None = Query(None),
     search:    str | None = Query(None, description="Full-text search in title"),
+    sort:      str = Query("completion", description="nct_id | completion | enrollment | title | status | phase"),
+    sort_dir:  str = Query("desc", description="asc | desc"),
     page:      int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -77,34 +79,49 @@ def trials(
 
     where = ("WHERE " + " AND ".join(extra_clauses)) if extra_clauses else ""
 
+    # Build ORDER BY
+    _sort_cols = {
+        "completion": "primary_completion_date",
+        "enrollment":  "enrollment",
+        "title":       "title",
+        "status":      "status",
+        "phase":       "phase",
+        "nct_id":      "nct_id",
+    }
+    _dir = "DESC" if sort_dir.lower() != "asc" else "ASC"
+    _col = _sort_cols.get(sort, "primary_completion_date")
+
     total = db.execute(text(f"""
         SELECT count(DISTINCT t.nct_id) {base_join} {where}
     """), params).scalar()
 
     rows = db.execute(text(f"""
-        SELECT DISTINCT ON (t.nct_id)
-            t.nct_id,
-            t.title,
-            t.phase,
-            t.status,
-            t.lead_sponsor,
-            t.primary_completion_date,
-            t.enrollment,
-            (
-                SELECT array_agg(DISTINCT d2.name)
-                FROM trial_drugs td2
-                JOIN drugs d2 ON d2.id = td2.drug_id
-                WHERE td2.nct_id = t.nct_id
-            ) AS drugs,
-            (
-                SELECT array_agg(DISTINCT tg2.gene_symbol)
-                FROM trial_drugs td2
-                JOIN drug_targets dt2 ON dt2.drug_id = td2.drug_id
-                JOIN targets tg2 ON tg2.id = dt2.target_id
-                WHERE td2.nct_id = t.nct_id
-            ) AS targets
-        {base_join} {where}
-        ORDER BY t.nct_id, t.primary_completion_date DESC NULLS LAST
+        SELECT * FROM (
+            SELECT DISTINCT ON (t.nct_id)
+                t.nct_id,
+                t.title,
+                t.phase,
+                t.status,
+                t.lead_sponsor,
+                t.primary_completion_date,
+                t.enrollment,
+                (
+                    SELECT array_agg(DISTINCT d2.name)
+                    FROM trial_drugs td2
+                    JOIN drugs d2 ON d2.id = td2.drug_id
+                    WHERE td2.nct_id = t.nct_id
+                ) AS drugs,
+                (
+                    SELECT array_agg(DISTINCT tg2.gene_symbol)
+                    FROM trial_drugs td2
+                    JOIN drug_targets dt2 ON dt2.drug_id = td2.drug_id
+                    JOIN targets tg2 ON tg2.id = dt2.target_id
+                    WHERE td2.nct_id = t.nct_id
+                ) AS targets
+            {base_join} {where}
+            ORDER BY t.nct_id
+        ) ranked
+        ORDER BY {_col} {_dir} NULLS LAST
         LIMIT :page_size OFFSET :offset
     """), params).mappings().all()
 

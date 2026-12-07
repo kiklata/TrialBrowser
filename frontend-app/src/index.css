@@ -306,6 +306,8 @@ body {
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
+.trials-table th.sortable { cursor: pointer; user-select: none; }
+.trials-table th.sortable:hover { color: var(--accent); }
 .trials-table td {
   padding: 11px 12px;
   border-bottom: 1px solid var(--border-2);

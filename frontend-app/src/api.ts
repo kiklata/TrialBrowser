@@ -1,6 +1,7 @@
-import type { LandscapeRow, SponsorRow, ReadoutRow, TrialsResponse } from './types'
+import type { LandscapeRow, SponsorRow, ReadoutRow, RegionRow, TrialsResponse } from './types'
 
-// ── Types ───────────────────────────────────────────────
+export type { ReadoutRow, RegionRow }
+
 export interface TargetSummary {
   topic: string
   full_name: string
@@ -73,11 +74,19 @@ export async function fetchReadouts(
   return r.json()
 }
 
+export async function fetchRegions(
+  params: { target?: string; drug?: string; limit?: number }
+): Promise<RegionRow[]> {
+  const r = await fetch(`/api/regions?${qs(params as Record<string, string | number>)}`)
+  return r.json()
+}
+
 export async function fetchTrials(
   params: {
     target?: string; drug?: string; sponsor?: string
     phase?: string; status?: string; search?: string
     page?: number; page_size?: number
+    sort?: string; sort_dir?: string
   }
 ): Promise<TrialsResponse> {
   const r = await fetch(`/api/trials?${qs(params as Record<string, string | number>)}`)
@@ -105,6 +114,11 @@ export interface SponsorDetail {
     targets: string[]
   }[]
   phase_breakdown: { phase: string; count: number }[]
+}
+
+export async function fetchTopSponsors(limit = 5): Promise<{ sponsor: string; trial_count: number; phase3_count: number; recruiting_count: number; drug_count: number }[]> {
+  const r = await fetch(`/api/sponsors/top?limit=${limit}`)
+  return r.json()
 }
 
 export async function fetchSponsorDetail(name: string): Promise<SponsorDetail[]> {

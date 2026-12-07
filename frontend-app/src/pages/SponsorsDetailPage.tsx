@@ -70,7 +70,7 @@ export function SponsorsDetailPage({ name }: Props) {
           {sp.trial_count} trial{sp.trial_count !== 1 ? 's' : ''}
           {sp.targets.length > 0 && (
             <span style={{ marginLeft: 10, color: 'var(--accent)', fontWeight: 600 }}>
-              {sp.targets.join(' · ')}
+              {sp.targets.slice(0, 5).join(' · ')}{sp.targets.length > 5 ? ` +${sp.targets.length - 5}` : ''}
             </span>
           )}
         </p>

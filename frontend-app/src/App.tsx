@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react'
-import { fetchLandscape, fetchSponsors, fetchReadouts, fetchTargets } from './api'
+import { fetchLandscape, fetchSponsors, fetchReadouts, fetchTargets, fetchRegions } from './api'
 import { LandscapeTable } from './components/LandscapeTable'
 import { SponsorChart } from './components/SponsorChart'
 import { ReadoutChart } from './components/ReadoutChart'
+import { RegionChart } from './components/RegionChart'
 import { TrialsList } from './components/TrialsList'
 import { TargetsPage } from './pages/TargetsPage'
 import { DrugsPage } from './pages/DrugsPage'
 import { DrugDetailPage } from './pages/DrugDetailPage'
 import { SponsorsDetailPage } from './pages/SponsorsDetailPage'
-import type { LandscapeRow, SponsorRow, ReadoutRow } from './types'
+import { SponsorsPage } from './pages/SponsorsPage'
+import type { LandscapeRow, SponsorRow, ReadoutRow, RegionRow } from './types'
 import './index.css'
 
 type NavTab  = 'Trials' | 'Drugs' | 'Targets' | 'Sponsors'
@@ -52,6 +54,7 @@ export default function App() {
   const [landscape, setLandscape] = useState<LandscapeRow[]>([])
   const [sponsors,  setSponsors]  = useState<SponsorRow[]>([])
   const [readouts,  setReadouts]  = useState<ReadoutRow[]>([])
+  const [regions,   setRegions]   = useState<RegionRow[]>([])
   const [lsLoading, setLsLoading] = useState(false)
 
   useEffect(() => {
@@ -61,8 +64,9 @@ export default function App() {
       fetchLandscape({ target: targetQuery, limit: 20 }),
       fetchSponsors({ target: targetQuery, limit: 10 }),
       fetchReadouts({ target: targetQuery }),
-    ]).then(([l, s, r]) => {
-      setLandscape(l); setSponsors(s); setReadouts(r); setLsLoading(false)
+      fetchRegions({ target: targetQuery, limit: 12 }),
+    ]).then(([l, s, r, rg]) => {
+      setLandscape(l); setSponsors(s); setReadouts(r); setRegions(rg); setLsLoading(false)
     })
   }, [targetQuery])
 
@@ -83,6 +87,12 @@ export default function App() {
   const topPh3     = landscape.find(r => r.drug === topDrug)?.phase3 ?? 0
   const peakYear   = readouts.reduce<ReadoutRow | null>((b, r) => r.count > (b?.count ?? 0) ? r : b, null)
   const totalCount = landscape.reduce((s, r) => s + r.total, 0)
+
+  // Sponsors tab landing — select via query commit
+  const selectSponsor = (name: string) => {
+    setInputs(prev   => ({ ...prev, Sponsors: name }))
+    setQueries(prev  => ({ ...prev, Sponsors: name }))
+  }
 
   const { label, placeholder } = NAV_META[navTab]
 
@@ -137,8 +147,8 @@ export default function App() {
 
       {navTab === 'Targets' && targetQuery && (
         <LandscapeSection
-          query={targetQuery} loading={lsLoading}
-          landscape={landscape} sponsors={sponsors} readouts={readouts}
+          query={targetQuery} loading={lsLoading} target={targetQuery}
+          landscape={landscape} sponsors={sponsors} readouts={readouts} regions={regions}
           totalCount={totalCount} topDrug={topDrug} topPh3={topPh3} peakYear={peakYear}
           viewTab={viewTab} setViewTab={setViewTab}
         />
@@ -180,7 +190,7 @@ export default function App() {
           SPONSORS TAB — search by sponsor, show their trial breakdown
       ══════════════════════════════════════════════ */}
       {navTab === 'Sponsors' && !sponsorQuery && (
-        <EmptyState icon="🏢" title="Search a sponsor" sub="Enter a company name to see their clinical trial portfolio." />
+        <SponsorsPage onSelect={selectSponsor} />
       )}
       {navTab === 'Sponsors' && sponsorQuery && (
         <SponsorsDetailPage name={sponsorQuery} />
@@ -191,11 +201,11 @@ export default function App() {
 }
 
 /* ── Shared landscape section ──────────────────────── */
-function LandscapeSection({ query, target, drug, loading, landscape, sponsors, readouts,
+function LandscapeSection({ query, target, drug, loading, landscape, sponsors, readouts, regions,
   totalCount, topDrug, topPh3, peakYear, viewTab, setViewTab }:
 {
   query: string; target?: string; drug?: string; loading: boolean
-  landscape: LandscapeRow[]; sponsors: SponsorRow[]; readouts: ReadoutRow[]
+  landscape: LandscapeRow[]; sponsors: SponsorRow[]; readouts: ReadoutRow[]; regions: RegionRow[]
   totalCount: number; topDrug: string; topPh3: number; peakYear: ReadoutRow | null
   viewTab: ViewTab; setViewTab: (v: ViewTab) => void
 }) {
@@ -243,6 +253,13 @@ function LandscapeSection({ query, target, drug, loading, landscape, sponsors, r
               <div className="card-subtitle">Top sponsors by trial count</div>
               {loading ? <div className="skeleton" style={{ height: 160 }} /> : <SponsorChart data={sponsors} />}
             </div>
+            {(loading || regions.length > 0) && (
+              <div className="card">
+                <div className="card-title">Trial sites by country</div>
+                <div className="card-subtitle">Top {regions.length} countries</div>
+                {loading ? <div className="skeleton" style={{ height: 160 }} /> : <RegionChart rows={regions} />}
+              </div>
+            )}
           </div>
         </div>
       )}

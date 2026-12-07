@@ -1,4 +1,4 @@
-// Paginated trials list with filters + full-text search
+// Paginated trials list with filters + full-text search + sortable headers
 import { useState, useEffect } from 'react'
 import { fetchTrials } from '../api'
 import type { Trial, TrialsResponse } from '../types'
@@ -33,6 +33,16 @@ interface Props {
 const PHASES   = ['', '1', '2', '3', '4']
 const STATUSES = ['', 'RECRUITING', 'COMPLETED', 'NOT_YET_RECRUITING', 'ACTIVE_NOT_RECRUITING', 'TERMINATED']
 
+type SortKey = 'nct_id' | 'completion' | 'enrollment' | 'title' | 'status' | 'phase'
+
+const SORTABLE: { key: SortKey; label: string }[] = [
+  { key: 'nct_id',     label: 'Trial' },
+  { key: 'phase',      label: 'Phase' },
+  { key: 'status',     label: 'Status' },
+  { key: 'completion', label: 'Completion' },
+  { key: 'enrollment', label: 'N' },
+]
+
 export function TrialsList({ target, drug, search: searchProp, sponsorOverride }: Props) {
   const [data,       setData]       = useState<TrialsResponse | null>(null)
   const [loading,    setLoading]    = useState(false)
@@ -42,6 +52,8 @@ export function TrialsList({ target, drug, search: searchProp, sponsorOverride }
   const [sponsor,    setSponsor]    = useState(sponsorOverride ?? '')
   const [search,     setSearch]     = useState(searchProp ?? '')
   const [page,       setPage]       = useState(1)
+  const [sort,       setSort]       = useState<SortKey>('completion')
+  const [sortDir,     setSortDir]    = useState<'asc' | 'desc'>('desc')
 
   // Auto-load when target/drug/sponsor props arrive (e.g. clicking target card → Trials view)
   useEffect(() => {
@@ -71,6 +83,8 @@ export function TrialsList({ target, drug, search: searchProp, sponsorOverride }
       search:  sr || undefined,
       page:    p,
       page_size: 20,
+      sort,
+      sort_dir: sortDir,
     })
     setData(res)
     setPage(p)
@@ -78,7 +92,27 @@ export function TrialsList({ target, drug, search: searchProp, sponsorOverride }
   }
 
   const apply = () => load(1)
+
+  const toggleSort = (key: SortKey) => {
+    if (sort === key) {
+      setSortDir(d => d === 'desc' ? 'asc' : 'desc')
+      setTimeout(() => load(1), 0)
+    } else {
+      setSort(key)
+      setSortDir('desc')
+      setTimeout(() => { }, 0)
+    }
+    // reload after state updates
+    setTimeout(() => load(1), 0)
+  }
+
   const totalPages = data ? Math.ceil(data.total / data.page_size) : 0
+
+  const SortIcon = ({ k }: { k: SortKey }) => (
+    <span style={{ fontSize: 9, marginLeft: 3, color: sort === k ? 'var(--accent)' : 'var(--text-4)' }}>
+      {sort === k ? (sortDir === 'desc' ? '▼' : '▲') : '⇅'}
+    </span>
+  )
 
   return (
     <div>
@@ -118,12 +152,22 @@ export function TrialsList({ target, drug, search: searchProp, sponsorOverride }
           <table className="trials-table">
             <thead>
               <tr>
-                <th>Trial</th>
-                <th>Phase</th>
-                <th>Status</th>
+                <th className="sortable" onClick={() => toggleSort('nct_id')}>
+                  Trial <SortIcon k="nct_id" />
+                </th>
+                <th className="sortable" onClick={() => toggleSort('phase')}>
+                  Phase <SortIcon k="phase" />
+                </th>
+                <th className="sortable" onClick={() => toggleSort('status')}>
+                  Status <SortIcon k="status" />
+                </th>
                 <th>Sponsor</th>
-                <th>Completion</th>
-                <th style={{ textAlign: 'right' }}>N</th>
+                <th className="sortable" onClick={() => toggleSort('completion')}>
+                  Completion <SortIcon k="completion" />
+                </th>
+                <th className="sortable" style={{ textAlign: 'right' }} onClick={() => toggleSort('enrollment')}>
+                  N <SortIcon k="enrollment" />
+                </th>
               </tr>
             </thead>
             <tbody>

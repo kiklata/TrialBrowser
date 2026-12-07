@@ -1,13 +1,21 @@
-// Readout completion bar chart — matches screenshot style
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from 'recharts'
+// Readout completion chart — stacked bars by phase, red intensity scale
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, Legend } from 'recharts'
 import type { ReadoutRow } from '../types'
+
+const SEGMENTS = [
+  { key: 'phase1',        label: 'Ph 1',   fill: '#fecaca' },
+  { key: 'phase2',        label: 'Ph 2',   fill: '#f87171' },
+  { key: 'phase3',        label: 'Ph 3',   fill: '#dc2626' },
+  { key: 'phase4',        label: 'Ph 4',   fill: '#991b1b' },
+  { key: 'no_phase',      label: 'No ph',  fill: '#e2e8f0' },
+  { key: 'observational', label: 'Obs.',   fill: '#94a3b8' },
+] as const
 
 export function ReadoutChart({ rows }: { rows: ReadoutRow[] }) {
   const currentYear = new Date().getFullYear()
-  const max = Math.max(...rows.map(r => r.count), 1)
 
   return (
-    <ResponsiveContainer width="100%" height={170}>
+    <ResponsiveContainer width="100%" height={190}>
       <BarChart data={rows} margin={{ top: 8, right: 4, bottom: 0, left: -18 }} barCategoryGap="20%">
         <XAxis
           dataKey="year"
@@ -30,24 +38,19 @@ export function ReadoutChart({ rows }: { rows: ReadoutRow[] }) {
             fontSize: 12,
             boxShadow: 'var(--shadow-md)',
           }}
-          formatter={(v) => [v, 'Trials']}
-          labelFormatter={(l) => `${l}`}
         />
-        <ReferenceLine
-          x={currentYear}
-          stroke="var(--text-4)"
-          strokeDasharray="3 3"
-          strokeWidth={1}
-        />
-        <Bar dataKey="count" radius={[2, 2, 0, 0]} maxBarSize={28}>
-          {rows.map(row => {
-            const t = row.count / max
-            const fill = row.year <= currentYear
-              ? `rgb(${Math.round(192 - t * 39)},${Math.round(57 - t * 30)},${Math.round(43 - t * 16)})`
-              : `rgb(${Math.round(252 - t * 60)},${Math.round(165 - t * 108)},${Math.round(154 - t * 111)})`
-            return <Cell key={row.year} fill={fill} />
-          })}
-        </Bar>
+        <Legend wrapperStyle={{ fontSize: 11 }} iconSize={8} />
+        <ReferenceLine x={currentYear} stroke="var(--text-4)" strokeDasharray="3 3" strokeWidth={1} />
+        {SEGMENTS.map(seg => (
+          <Bar
+            key={seg.key}
+            dataKey={seg.key}
+            name={seg.label}
+            stackId="phase"
+            fill={seg.fill}
+            radius={seg.key === 'observational' ? [2, 2, 0, 0] : undefined}
+          />
+        ))}
       </BarChart>
     </ResponsiveContainer>
   )
