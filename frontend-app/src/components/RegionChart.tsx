@@ -34,6 +34,7 @@ export function RegionChart({ rows }: { rows: RegionRow[] }) {
           axisLine={false}
           tickLine={false}
           width={110}
+          interval={0}
         />
         <Tooltip
           cursor={{ fill: 'var(--border-2)' }}
