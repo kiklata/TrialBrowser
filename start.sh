@@ -85,6 +85,10 @@ conn.commit()
 # Refresh full-text search view (title + conditions + keywords)
 cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY trial_search")
 conn.commit()
+# Refresh precomputed target/drug summary views (used by /api/targets, /api/drugs)
+cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_targets")
+cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_drugs")
+conn.commit()
 cur.execute("SELECT COUNT(*) FROM trials")
 print(f"[✓] trials: {cur.fetchone()[0]:,}")
 cur.execute("SELECT COUNT(*) FROM trial_drugs")
@@ -124,6 +128,7 @@ else
     warn "Container not found — creating fresh one (data at ~/trialbrowser-pgdata)"
     docker run -d \
       --name trialbrowser-pg \
+      --shm-size=1g \
       -e POSTGRES_DB=trialbrowser \
       -e POSTGRES_USER=trial \
       -e POSTGRES_PASSWORD=trial123 \

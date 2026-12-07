@@ -4,6 +4,7 @@ services:
   db:
     image: postgres:16
     container_name: trialbrowser-pg
+    shm_size: 1gb
     environment:
       POSTGRES_DB: trialbrowser
       POSTGRES_USER: trial
