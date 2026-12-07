@@ -44,17 +44,27 @@ function StatusDonut({ rows }: { rows: { status: string; trial_count: number }[]
     fill: STATUS_COLORS[r.status] ?? '#d1d5db',
   }))
   return (
-    <PieChart width={220} height={180} style={{ margin: '0 auto' }}>
-      <Pie data={data} cx={80} cy={80} innerRadius={38} outerRadius={60}
-        paddingAngle={2} dataKey="value">
-        {data.map((d, i) => <Cell key={i} fill={d.fill} />)}
-      </Pie>
-      <ReTooltip
-        contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 11 }}
-        formatter={(v: number) => [v.toLocaleString(), '']}
-      />
-      <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 10 }} />
-    </PieChart>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <PieChart width={140} height={140}>
+        <Pie data={data} cx={65} cy={65} innerRadius={34} outerRadius={56}
+          paddingAngle={2} dataKey="value">
+          {data.map((d, i) => <Cell key={i} fill={d.fill} />)}
+        </Pie>
+        <ReTooltip
+          contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 11 }}
+          formatter={(v: number) => [v.toLocaleString(), '']}
+        />
+      </PieChart>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {data.map(d => (
+          <div key={d.name} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text-2)' }}>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: d.fill, flexShrink: 0, display: 'inline-block' }} />
+            <span>{d.name}</span>
+            <span style={{ marginLeft: 'auto', fontWeight: 600, color: 'var(--text-1)', paddingLeft: 8 }}>{d.value.toLocaleString()}</span>
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 
