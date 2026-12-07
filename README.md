@@ -2,8 +2,6 @@
 
 A clinical trial intelligence platform powered by [ClinicalTrials.gov](https://clinicaltrials.gov) data. Browse, filter, and analyze 600,000+ trials by drug, target, sponsor, and indication.
 
-![TrialBrowser showcase — PDCD1 landscape](docs/showcase.png)
-
 ![Stack](https://img.shields.io/badge/stack-FastAPI%20%7C%20PostgreSQL%20%7C%20React-blue)
 ![Data](https://img.shields.io/badge/data-ClinicalTrials.gov%20API%20v2-green)
 
