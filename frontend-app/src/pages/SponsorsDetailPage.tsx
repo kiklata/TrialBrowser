@@ -143,7 +143,7 @@ export function SponsorsDetailPage({ name }: Props) {
                 <YAxis tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }}
-                  formatter={(v: number) => [`${v.toLocaleString()} (${((v / sp.trial_count) * 100).toFixed(0)}%)`, 'Trials']}
+                  formatter={(v) => [`${Number(v ?? 0).toLocaleString()} (${(Number(v ?? 0) / sp.trial_count * 100).toFixed(0)}%)`, 'Trials']}
                 />
                 <Bar dataKey="count" radius={[3, 3, 0, 0]}>
                   {phaseChart.map(entry => <Cell key={entry.phase} fill={entry.fill} />)}

@@ -8,6 +8,7 @@ export interface TargetSummary {
   family: string | null
   subunit_count: number | null
   member_genes: string[] | null
+  aliases: string[] | null
   drug_count: number
   trial_count: number
   phase3_count: number

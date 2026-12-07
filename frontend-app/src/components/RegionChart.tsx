@@ -39,10 +39,10 @@ export function RegionChart({ rows }: { rows: RegionRow[] }) {
         <Tooltip
           cursor={{ fill: 'var(--border-2)' }}
           contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }}
-          formatter={(v: number, _: string, props: { payload?: { pct?: string } }) =>
-            [`${v.toLocaleString()} (${props.payload?.pct ?? ''})`, 'Trials']
+          formatter={(v, _, props: { payload?: { pct?: string } }) =>
+            [`${Number(v ?? 0).toLocaleString()} (${props.payload?.pct ?? ''})`, 'Trials']
           }
-          labelFormatter={(label: string) => label}
+          labelFormatter={(label) => String(label)}
         />
         <Bar dataKey="count" radius={[0, 3, 3, 0]} maxBarSize={16}>
           <LabelList
@@ -50,7 +50,7 @@ export function RegionChart({ rows }: { rows: RegionRow[] }) {
             position="right"
             style={{ fontSize: 10, fill: 'var(--text-3)' }}
           />
-          {data.map((r, i) => {
+          {data.map(r => {
             const t = r.count / max
             // HSL: hue=0 (red), saturation 80%, lightness 65%→30%
             const l = Math.round(65 - t * 35)

@@ -35,14 +35,6 @@ const STATUSES = ['', 'RECRUITING', 'COMPLETED', 'NOT_YET_RECRUITING', 'ACTIVE_N
 
 type SortKey = 'nct_id' | 'completion' | 'enrollment' | 'title' | 'status' | 'phase'
 
-const SORTABLE: { key: SortKey; label: string }[] = [
-  { key: 'nct_id',     label: 'Trial' },
-  { key: 'phase',      label: 'Phase' },
-  { key: 'status',     label: 'Status' },
-  { key: 'completion', label: 'Completion' },
-  { key: 'enrollment', label: 'N' },
-]
-
 export function TrialsList({ target, drug, search: searchProp, sponsorOverride }: Props) {
   const [data,       setData]       = useState<TrialsResponse | null>(null)
   const [loading,    setLoading]    = useState(false)

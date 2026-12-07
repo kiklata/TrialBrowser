@@ -26,7 +26,8 @@ export function TargetsPage({ onSelect, type = 'target' }: Props) {
     return targets.filter(t =>
       t.topic.toLowerCase().includes(q) ||
       (t.full_name || '').toLowerCase().includes(q) ||
-      (t.top_drug || '').toLowerCase().includes(q)
+      (t.top_drug || '').toLowerCase().includes(q) ||
+      (t.aliases || []).some(a => a.toLowerCase().includes(q))
     )
   }, [targets, filter])
 

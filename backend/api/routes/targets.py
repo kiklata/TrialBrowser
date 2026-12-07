@@ -18,7 +18,7 @@ def list_targets(db: Session = Depends(get_db)):
     rows = db.execute(text("""
         SELECT topic, full_name, family, drug_count, trial_count,
                phase3_count, recruiting_count, top_drug,
-               subunit_count, member_genes
+               aliases, subunit_count, member_genes
         FROM mv_targets
         ORDER BY trial_count DESC
     """)).mappings().all()

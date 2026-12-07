@@ -52,7 +52,7 @@ function StatusDonut({ rows }: { rows: { status: string; trial_count: number }[]
         </Pie>
         <ReTooltip
           contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 11 }}
-          formatter={(v: number) => [v.toLocaleString(), '']}
+          formatter={(v) => [Number(v ?? 0).toLocaleString(), '']}
         />
       </PieChart>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
