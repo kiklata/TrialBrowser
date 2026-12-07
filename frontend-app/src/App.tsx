@@ -27,12 +27,21 @@ const NAV_META: Record<NavTab, { label: string; placeholder: string }> = {
 }
 
 export default function App() {
-  // Sync navTab with URL hash for direct linking and screenshots
-  const hashTab = (window.location.hash.slice(1) as NavTab) || 'Targets'
+  // Sync navTab with URL hash: #Targets, #Targets/PDCD1, #CGT/CAR-T …
+  const rawHash = window.location.hash.slice(1)
+  const [hashTab, hashQuery] = rawHash.split('/')
   const [navTab,  setNavTab]  = useState<NavTab>(
-    ['Trials','Drugs','Targets','Sponsors','CGT'].includes(hashTab) ? hashTab : 'Targets'
+    ['Trials','Drugs','Targets','Sponsors','CGT'].includes(hashTab) ? (hashTab as NavTab) : 'Targets'
   )
   const [viewTab, setViewTab] = useState<ViewTab>('Landscape')
+
+  // Pre-load a query from the hash (e.g. #Targets/PDCD1 → open PDCD1 landscape)
+  useEffect(() => {
+    if (hashQuery && ['Targets','Drugs','Sponsors'].includes(hashTab)) {
+      setQueries(prev => ({ ...prev, [hashTab]: hashQuery }))
+      setInputs(prev  => ({ ...prev,  [hashTab]: hashQuery }))
+    }
+  }, []) // eslint-disable-line
 
   const switchTab = (t: NavTab) => {
     setNavTab(t)
