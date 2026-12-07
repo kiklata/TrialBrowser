@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { PieChart, Pie, Cell, Legend, Tooltip as ReTooltip } from 'recharts'
-import { fetchLandscape, fetchSponsors, fetchReadouts, fetchTargets, fetchRegions, fetchStatus, fetchConditions } from './api'
+import { PieChart, Pie, Cell, Legend, Tooltip as ReTooltip, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
+import { fetchLandscape, fetchSponsors, fetchReadouts, fetchTargets, fetchRegions, fetchStatus, fetchConditions, fetchDrugClasses } from './api'
 import { LandscapeTable } from './components/LandscapeTable'
 import { SponsorChart } from './components/SponsorChart'
 import { ReadoutChart } from './components/ReadoutChart'
@@ -80,6 +80,59 @@ function ConditionsBar({ rows }: { rows: { condition: string; trial_count: numbe
   )
 }
 
+/* ── Phase trend line chart (from readouts data) ────── */
+const PHASE_LINES = [
+  { key: 'phase1', label: 'Phase 1', color: '#fbbf24' },
+  { key: 'phase2', label: 'Phase 2', color: '#f97316' },
+  { key: 'phase3', label: 'Phase 3', color: '#dc2626' },
+  { key: 'phase4', label: 'Phase 4', color: '#7c3aed' },
+] as const
+
+function PhaseTrendChart({ rows }: { rows: ReadoutRow[] }) {
+  const currentYear = new Date().getFullYear()
+  if (!rows.length) return null
+  // Only lines with data somewhere
+  const lines = PHASE_LINES.filter(l => rows.some(r => (r as unknown as Record<string, number>)[l.key] > 0))
+  if (!lines.length) return null
+  return (
+    <ResponsiveContainer width="100%" height={200}>
+      <LineChart data={rows} margin={{ top: 4, right: 8, bottom: 0, left: -18 }}>
+        <XAxis dataKey="year" tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+        <YAxis tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} width={28} />
+        <RTooltip contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 11 }} />
+        <Legend wrapperStyle={{ fontSize: 10 }} iconSize={8} verticalAlign="bottom" align="center" />
+        <ReferenceLine x={currentYear} stroke="var(--text-4)" strokeDasharray="3 3" strokeWidth={1} />
+        {lines.map(l => (
+          <Line key={l.key} type="monotone" dataKey={l.key} name={l.label}
+            stroke={l.color} strokeWidth={2} dot={false} activeDot={{ r: 3 }} />
+        ))}
+      </LineChart>
+    </ResponsiveContainer>
+  )
+}
+
+/* ── Drug class bar (mechanism breakdown) ──────────── */
+function DrugClassBar({ rows }: { rows: { class: string; drug_count: number; trial_count: number }[] }) {
+  if (!rows.length) return null
+  const max = Math.max(...rows.map(r => r.trial_count), 1)
+  const short = (s: string) => s.length > 30 ? s.slice(0, 28) + '…' : s
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {rows.map(r => (
+        <div key={r.class} className="sponsor-row" title={`${r.drug_count} drugs · ${r.trial_count} trials`}>
+          <div className="sponsor-name" style={{ flex: '0 0 160px', fontSize: 11 }}>
+            {short(r.class)}
+          </div>
+          <div className="sponsor-bar-track">
+            <div className="sponsor-bar-fill" style={{ width: `${(r.trial_count / max) * 100}%` }} />
+          </div>
+          <div className="sponsor-count">{r.trial_count}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 type NavTab  = 'Trials' | 'Drugs' | 'Targets' | 'Sponsors' | 'CGT'
 type ViewTab = 'Landscape' | 'Trials' | 'Readouts'
 
@@ -137,12 +190,13 @@ export default function App() {
 
   // Landscape data — keyed on "Targets" topic query only
   const targetQuery = queries['Targets']
-  const [landscape,  setLandscape]  = useState<LandscapeRow[]>([])
-  const [sponsors,   setSponsors]   = useState<SponsorRow[]>([])
-  const [readouts,   setReadouts]   = useState<ReadoutRow[]>([])
-  const [regions,    setRegions]    = useState<RegionRow[]>([])
-  const [statusData, setStatusData] = useState<{ status: string; trial_count: number }[]>([])
-  const [conditions, setConditions] = useState<{ condition: string; trial_count: number }[]>([])
+  const [landscape,   setLandscape]   = useState<LandscapeRow[]>([])
+  const [sponsors,    setSponsors]    = useState<SponsorRow[]>([])
+  const [readouts,    setReadouts]    = useState<ReadoutRow[]>([])
+  const [regions,     setRegions]     = useState<RegionRow[]>([])
+  const [statusData,  setStatusData]  = useState<{ status: string; trial_count: number }[]>([])
+  const [conditions,  setConditions]  = useState<{ condition: string; trial_count: number }[]>([])
+  const [drugClasses, setDrugClasses] = useState<{ class: string; drug_count: number; trial_count: number }[]>([])
   const [lsLoading, setLsLoading] = useState(false)
 
   useEffect(() => {
@@ -155,9 +209,10 @@ export default function App() {
       fetchRegions({ target: targetQuery, limit: 12 }),
       fetchStatus({ target: targetQuery }),
       fetchConditions({ target: targetQuery, limit: 12 }),
-    ]).then(([l, s, r, rg, st, cond]) => {
+      fetchDrugClasses(targetQuery),
+    ]).then(([l, s, r, rg, st, cond, dc]) => {
       setLandscape(l); setSponsors(s); setReadouts(r); setRegions(rg)
-      setStatusData(st); setConditions(cond)
+      setStatusData(st); setConditions(cond); setDrugClasses(dc)
       setLsLoading(false)
     })
   }, [targetQuery])
@@ -241,7 +296,7 @@ export default function App() {
         <LandscapeSection
           query={targetQuery} loading={lsLoading} target={targetQuery}
           landscape={landscape} sponsors={sponsors} readouts={readouts} regions={regions}
-          statusData={statusData} conditions={conditions}
+          statusData={statusData} conditions={conditions} drugClasses={drugClasses}
           totalCount={totalCount} topDrug={topDrug} topPh3={topPh3} peakYear={peakYear}
           viewTab={viewTab} setViewTab={setViewTab}
           onDrugClick={(drug) => {
@@ -307,12 +362,13 @@ export default function App() {
 
 /* ── Shared landscape section ──────────────────────── */
 function LandscapeSection({ query, target, drug, loading, landscape, sponsors, readouts, regions,
-  statusData, conditions, totalCount, topDrug, topPh3, peakYear, viewTab, setViewTab, onDrugClick }:
+  statusData, conditions, drugClasses, totalCount, topDrug, topPh3, peakYear, viewTab, setViewTab, onDrugClick }:
 {
   query: string; target?: string; drug?: string; loading: boolean
   landscape: LandscapeRow[]; sponsors: SponsorRow[]; readouts: ReadoutRow[]; regions: RegionRow[]
   statusData: { status: string; trial_count: number }[]
   conditions: { condition: string; trial_count: number }[]
+  drugClasses: { class: string; drug_count: number; trial_count: number }[]
   totalCount: number; topDrug: string; topPh3: number; peakYear: ReadoutRow | null
   viewTab: ViewTab; setViewTab: (v: ViewTab) => void
   onDrugClick?: (drug: string) => void
@@ -416,7 +472,27 @@ function LandscapeSection({ query, target, drug, loading, landscape, sponsors, r
             </div>
           </div>
 
-          {/* Row 2: top indications (50%) + regions (50%) */}
+          {/* Row 2: phase trend (60%) + drug class breakdown (40%) */}
+          <div style={{ display: 'flex', gap: 20 }}>
+            <div className="card" style={{ flex: '3 1 0', minWidth: 0 }}>
+              <div className="card-title">Phase trend over time</div>
+              <div className="card-subtitle">Completions per phase per year</div>
+              {loading
+                ? <div className="skeleton" style={{ height: 200 }} />
+                : <PhaseTrendChart rows={readouts} />
+              }
+            </div>
+            <div className="card" style={{ flex: '2 1 0', minWidth: 0 }}>
+              <div className="card-title">Drug class breakdown</div>
+              <div className="card-subtitle">By mechanism · trials</div>
+              {loading
+                ? <div className="skeleton" style={{ height: 200 }} />
+                : <DrugClassBar rows={drugClasses} />
+              }
+            </div>
+          </div>
+
+          {/* Row 3: top indications (50%) + regions (50%) */}
           <div style={{ display: 'flex', gap: 20 }}>
             <div className="card" style={{ flex: 1, minWidth: 0 }}>
               <div className="card-title">Top indications</div>

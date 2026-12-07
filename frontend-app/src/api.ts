@@ -95,6 +95,13 @@ export async function fetchConditions(
   return r.json()
 }
 
+export async function fetchDrugClasses(
+  target: string
+): Promise<{ class: string; drug_count: number; trial_count: number }[]> {
+  const r = await fetch(`/api/drug_classes?target=${encodeURIComponent(target)}`)
+  return r.json()
+}
+
 export async function fetchTrials(
   params: {
     target?: string; drug?: string; sponsor?: string

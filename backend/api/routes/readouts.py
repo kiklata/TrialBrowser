@@ -161,6 +161,31 @@ def conditions(
     return [dict(r) for r in rows]
 
 
+@router.get("/drug_classes")
+def drug_classes(
+    target: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Drug mechanism class breakdown for a target (trials per class)."""
+    if not target:
+        return []
+    rows = db.execute(text("""
+        SELECT
+            coalesce(d.mechanism, 'Unknown') AS class,
+            count(DISTINCT d.id)             AS drug_count,
+            count(DISTINCT td.nct_id)        AS trial_count
+        FROM targets tg
+        JOIN drug_targets dt ON dt.target_id = tg.id
+        JOIN drugs d         ON d.id = dt.drug_id
+        JOIN trial_drugs td  ON td.drug_id = d.id
+        WHERE lower(tg.gene_symbol) = lower(:target)
+        GROUP BY 1
+        ORDER BY trial_count DESC
+        LIMIT 12
+    """), {"target": target}).mappings().all()
+    return [dict(r) for r in rows]
+
+
 @router.get("/cgt/conditions")
 def cgt_conditions(
     modality: str = Query(...),
