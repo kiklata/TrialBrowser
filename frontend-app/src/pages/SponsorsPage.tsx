@@ -22,7 +22,7 @@ export function SponsorsPage({ onSelect }: Props) {
   const [filter, setFilter] = useState('')
 
   useEffect(() => {
-    fetchTopSponsors(100).then(s => { setSponsors(s); setLoading(false) })
+    fetchTopSponsors(50).then(s => { setSponsors(s); setLoading(false) })
   }, [])
 
   const filtered = useMemo(() => {

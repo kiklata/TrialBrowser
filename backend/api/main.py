@@ -6,7 +6,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routes import landscape, sponsors, readouts, trials, targets
+from api.routes import landscape, sponsors, readouts, trials, targets, cgt
 from api.routes.sponsor_detail import router as sponsor_detail_router
 
 app = FastAPI(
@@ -28,6 +28,7 @@ app.include_router(readouts.router,        prefix="/api")
 app.include_router(trials.router,          prefix="/api")
 app.include_router(targets.router,         prefix="/api")
 app.include_router(sponsor_detail_router,  prefix="/api")
+app.include_router(cgt.router,             prefix="/api")
 
 
 @app.get("/health")

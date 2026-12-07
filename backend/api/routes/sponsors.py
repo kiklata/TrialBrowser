@@ -15,7 +15,7 @@ router = APIRouter()
 
 @router.get("/sponsors/top")
 def top_sponsors(
-    limit: int = Query(5, ge=1, le=50),
+    limit: int = Query(5, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     """Top sponsors by trial count — for the Sponsors tab landing page."""

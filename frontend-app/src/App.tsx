@@ -10,10 +10,11 @@ import { DrugsPage } from './pages/DrugsPage'
 import { DrugDetailPage } from './pages/DrugDetailPage'
 import { SponsorsDetailPage } from './pages/SponsorsDetailPage'
 import { SponsorsPage } from './pages/SponsorsPage'
+import { CgtPage } from './pages/CgtPage'
 import type { LandscapeRow, SponsorRow, ReadoutRow, RegionRow } from './types'
 import './index.css'
 
-type NavTab  = 'Trials' | 'Drugs' | 'Targets' | 'Sponsors'
+type NavTab  = 'Trials' | 'Drugs' | 'Targets' | 'Sponsors' | 'CGT'
 type ViewTab = 'Landscape' | 'Trials' | 'Readouts'
 
 // What each nav tab's search bar label and placeholder say
@@ -22,6 +23,7 @@ const NAV_META: Record<NavTab, { label: string; placeholder: string }> = {
   Trials:   { label: 'Search',  placeholder: 'Trial title or NCT ID…' },
   Drugs:    { label: 'Drug',    placeholder: 'e.g. Tirzepatide, Liraglutide…' },
   Sponsors: { label: 'Sponsor', placeholder: 'e.g. Novo Nordisk, Eli Lilly…' },
+  CGT:      { label: 'Modality', placeholder: 'e.g. CAR-T, AAV, siRNA…' },
 }
 
 export default function App() {
@@ -29,8 +31,8 @@ export default function App() {
   const [viewTab, setViewTab] = useState<ViewTab>('Landscape')
 
   // per-tab search inputs & committed queries
-  const [inputs,  setInputs]  = useState<Record<NavTab, string>>({ Targets: '', Trials: '', Drugs: '', Sponsors: '' })
-  const [queries, setQueries] = useState<Record<NavTab, string>>({ Targets: '', Trials: '', Drugs: '', Sponsors: '' })
+  const [inputs,  setInputs]  = useState<Record<NavTab, string>>({ Targets: '', Trials: '', Drugs: '', Sponsors: '', CGT: '' })
+  const [queries, setQueries] = useState<Record<NavTab, string>>({ Targets: '', Trials: '', Drugs: '', Sponsors: '', CGT: '' })
 
   const input = inputs[navTab]
   const query = queries[navTab]
@@ -103,7 +105,7 @@ export default function App() {
       <nav className="nav">
         <span className="nav-brand">TrialBrowser</span>
         <div className="nav-tabs">
-          {(['Trials', 'Drugs', 'Targets', 'Sponsors'] as NavTab[]).map(t => (
+          {(['Trials', 'Drugs', 'Targets', 'Sponsors', 'CGT'] as NavTab[]).map(t => (
             <button key={t} className={`nav-tab ${navTab === t ? 'active' : ''}`}
               onClick={() => setNavTab(t)}>{t}</button>
           ))}
@@ -194,6 +196,13 @@ export default function App() {
       )}
       {navTab === 'Sponsors' && sponsorQuery && (
         <SponsorsDetailPage name={sponsorQuery} />
+      )}
+
+      {/* ══════════════════════════════════════════════
+          CGT TAB — cell & gene therapy by modality
+      ══════════════════════════════════════════════ */}
+      {navTab === 'CGT' && (
+        <CgtPage initialModality={queries['CGT'] || undefined} />
       )}
 
     </div>

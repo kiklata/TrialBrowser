@@ -1,4 +1,4 @@
-import type { LandscapeRow, SponsorRow, ReadoutRow, RegionRow, TrialsResponse } from './types'
+import type { LandscapeRow, SponsorRow, ReadoutRow, RegionRow, TrialsResponse, CgtStat, CgtTargetRow, CgtTrial } from './types'
 
 export type { ReadoutRow, RegionRow }
 
@@ -128,5 +128,25 @@ export async function fetchSponsorDetail(name: string): Promise<SponsorDetail[]>
 
 export async function searchSponsors(name: string, limit = 20): Promise<SponsorSearchResult[]> {
   const r = await fetch(`/api/sponsors/search?name=${encodeURIComponent(name)}&limit=${limit}`)
+  return r.json()
+}
+
+// ── CGT ─────────────────────────────────────────────────
+export async function fetchCgtStats(): Promise<CgtStat[]> {
+  const r = await fetch('/api/cgt/stats')
+  return r.json()
+}
+
+export async function fetchCgtTargets(modality: string): Promise<CgtTargetRow[]> {
+  const r = await fetch(`/api/cgt/targets?modality=${encodeURIComponent(modality)}`)
+  return r.json()
+}
+
+export async function fetchCgtTrials(params: {
+  modality?: string; target?: string; search?: string
+  phase?: string; status?: string; sponsor?: string
+  page?: number; page_size?: number; sort?: string; sort_dir?: string
+}): Promise<{ total: number; page: number; page_size: number; items: CgtTrial[] }> {
+  const r = await fetch(`/api/cgt/trials?${qs(params as Record<string, string | number>)}`)
   return r.json()
 }
