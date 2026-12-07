@@ -190,8 +190,10 @@ export default function App() {
   const commit   = (v: string) => {
     const val = v.trim()
     if (!val) return
-    setInputs(prev  => ({ ...prev,  [navTab]: val }))
-    setQueries(prev => ({ ...prev, [navTab]: val }))
+    // For Targets tab: resolve alias → canonical gene symbol before committing
+    const resolved = navTab === 'Targets' ? resolveTargetAlias(val) : val
+    setInputs(prev  => ({ ...prev,  [navTab]: resolved }))
+    setQueries(prev => ({ ...prev, [navTab]: resolved }))
     // Trials tab goes straight to results — no landscape step
     if (navTab !== 'Trials') setViewTab('Landscape')
   }
@@ -233,7 +235,25 @@ export default function App() {
   const sponsorQuery = queries['Sponsors']
 
   // Targets listing (preload for cache)
-  useEffect(() => { fetchTargets().then(() => {}) }, [])
+  const [allTargets, setAllTargets] = useState<import('./api').TargetSummary[]>([])
+  useEffect(() => { fetchTargets().then(t => setAllTargets(t)) }, [])
+
+  // Resolve alias → gene symbol when user searches on Targets tab
+  // e.g. "BCMA" → "TNFRSF17", "PD-1" → "PDCD1", "HER2" → "ERBB2"
+  const resolveTargetAlias = (raw: string): string => {
+    if (!allTargets.length) return raw
+    const q = raw.trim().toLowerCase()
+    // 1. Exact gene symbol match
+    const exact = allTargets.find(t => t.topic.toLowerCase() === q)
+    if (exact) return exact.topic
+    // 2. Alias match
+    const byAlias = allTargets.find(t =>
+      (t.aliases || []).some(a => a.toLowerCase() === q)
+    )
+    if (byAlias) return byAlias.topic
+    // 3. No match — return as-is (backend will just find nothing, that's ok)
+    return raw.trim()
+  }
 
   const selectTarget = (topic: string) => {
     setInputs(prev  => ({ ...prev,  Targets: topic }))
