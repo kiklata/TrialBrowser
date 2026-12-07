@@ -18,20 +18,10 @@ def top_sponsors(
     limit: int = Query(5, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    """Top sponsors by trial count — for the Sponsors tab landing page."""
+    """Top sponsors by trial count — reads from materialized view (fast)."""
     rows = db.execute(text("""
-        SELECT
-            t.lead_sponsor                                     AS sponsor,
-            count(DISTINCT t.nct_id)                          AS trial_count,
-            count(DISTINCT t.nct_id) FILTER (WHERE t.phase = 'PHASE3')        AS phase3_count,
-            count(DISTINCT t.nct_id) FILTER (WHERE t.status = 'RECRUITING')   AS recruiting_count,
-            (SELECT count(DISTINCT d.id) FROM drugs d
-             JOIN trial_drugs td ON td.drug_id = d.id
-             WHERE td.nct_id IN (SELECT t2.nct_id FROM trials t2 WHERE t2.lead_sponsor = t.lead_sponsor)
-            ) AS drug_count
-        FROM trials t
-        WHERE t.lead_sponsor IS NOT NULL
-        GROUP BY t.lead_sponsor
+        SELECT sponsor, trial_count, phase3_count, recruiting_count, drug_count
+        FROM mv_sponsors_top
         ORDER BY trial_count DESC
         LIMIT :limit
     """), {"limit": limit}).mappings().all()
