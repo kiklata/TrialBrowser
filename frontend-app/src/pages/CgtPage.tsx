@@ -11,7 +11,9 @@ const MODALITY_ICON: Record<string, string> = {
   'HSC': '🌱', 'MSC': '🔵', 'iPSC': '🔄',
   'DC Vaccine': '💉', 'CAR-Mac': '🦠',
   'Treg': '⚖️', 'Islet': '🍬', 'CIK': '🔺',
-  'AAV': '🧪', 'Lentiviral': '🔗', 'CRISPR': '✂️',
+  'Gene Addition': '➕', 'Gene Integration': '🔗',
+  'DSB Editing': '✂️', 'Base Editing': '🔤',
+  'Prime Editing': '✏️', 'Epigenetic Editing': '🧫',
   'siRNA': '📡', 'ASO': '📋', 'mRNA': '💊',
   'Oncolytic Virus': '🦠',
 }

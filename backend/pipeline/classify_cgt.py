@@ -34,9 +34,13 @@ MODALITY_TO_META: dict[str, tuple[str, str]] = {
     'Treg':           ('Cell Therapy',    'Treg'),
     'Islet':          ('Cell Therapy',    'Islet / Beta Cell'),
     'CIK':            ('Cell Therapy',    'CIK'),
-    'AAV':            ('Gene Therapy',    None),
-    'Lentiviral':     ('Gene Therapy',    None),
-    'CRISPR':         ('Gene Therapy',    None),
+    # Gene therapy: by mechanism (not delivery vector)
+    'Gene Addition':  ('Gene Therapy',    None),   # AAV non-integrating / episomal
+    'Gene Integration':('Gene Therapy',  None),   # Lentiviral/retroviral stable integration
+    'DSB Editing':    ('Gene Therapy',    None),   # CRISPR/Cas9, ZFN, TALEN (double-strand break)
+    'Base Editing':   ('Gene Therapy',    None),   # CBE/ABE, no DSB
+    'Prime Editing':  ('Gene Therapy',    None),   # pegRNA + reverse transcriptase
+    'Epigenetic Editing':('Gene Therapy', None),   # dCas9-DNMT3A, CRISPRoff etc.
     'siRNA':          ('RNA Therapy',     None),
     'ASO':            ('RNA Therapy',     None),
     'mRNA':           ('RNA Therapy',     None),
@@ -173,7 +177,7 @@ MODALITY_PATTERNS: list[tuple[str, list[str]]] = [
         r'\bcik\b(?!.*dc)',
         r'cytokine.?induced killer',
     ]),
-    # ── Oncolytic Virus (before AAV) ────────────────────────────────────────
+    # ── Oncolytic Virus (before gene therapy to avoid AAV overlap) ───────────
     ('Oncolytic Virus', [
         r'oncolytic',
         r'talimogene', r'\bt-vec\b', r'\btvec\b',
@@ -182,8 +186,62 @@ MODALITY_PATTERNS: list[tuple[str, list[str]]] = [
         r'oladenovec', r'teserpaturev', r'nadofaragene',
         r'enadenotucirev', r'RP1\b', r'RP2\b', r'RP3\b',
     ]),
-    # ── Gene Therapy: AAV ───────────────────────────────────────────────────
-    ('AAV', [
+    # ── Gene Therapy: Base Editing (DSB-free, most specific first) ───────────
+    ('Base Editing', [
+        r'base edit',
+        r'adenine base editor', r'cytosine base editor',
+        r'\bABE\d', r'\bCBE\d',                # ABE7, CBE4 etc.
+        r'BEAM-101', r'BEAM-103', r'BEAM-201',
+        r'BEAM-301', r'BEAM-302', r'BEAM-F3(?!\s)',
+        r'VERVE-101', r'VERVE-102',
+        r'EDIT-301', r'EDIT-401',
+        r'hematopoietic.*base edit',
+        r'in vivo base edit',
+    ]),
+    # ── Gene Therapy: Prime Editing ──────────────────────────────────────────
+    ('Prime Editing', [
+        r'prime edit',
+        r'\bpegRNA\b',
+        r'PM359\b', r'PM577',
+        r'PRIME-\d',
+        r'nCas9.*reverse transcriptase',
+    ]),
+    # ── Gene Therapy: Epigenetic Editing ─────────────────────────────────────
+    ('Epigenetic Editing', [
+        r'epigenetic edit',
+        r'CRISPRoff', r'CRISPRon',
+        r'dCas9.*DNMT', r'dCas9.*TET',
+        r'DNA methylat.*edit',
+        r'histone.*edit',
+        r'TUNE-401',
+        r'EPI-321',
+    ]),
+    # ── Gene Therapy: DSB-based gene editing (CRISPR/ZFN/TALEN) ─────────────
+    ('DSB Editing', [
+        r'\bcrispr\b', r'\bcas9\b', r'\bcas12\b',
+        r'crispr.?cas',
+        r'\bzfn\b', r'zinc finger nuclease',
+        r'\btalen\b',
+        r'exagamglogene', r'casgevy',
+        r'exa-cel',
+        r'NTLA-2001', r'NTLA-2002', r'NTLA-3001', r'NTLA-5001',
+        r'EDIT-101',
+        r'GRAPHITE',
+        r'in vivo.*crispr',
+        r'crispr.*in vivo',
+    ]),
+    # ── Gene Therapy: Gene Integration (Lentiviral/Retroviral) ───────────────
+    ('Gene Integration', [
+        r'lentiviral vector',
+        r'lentivirus.*vector',
+        r'\blv[-\s]?\d(?!5FU)',   # exclude LV5FU2 (chemotherapy)
+        r'lenti.*transduced',
+        r'retroviral vector',
+        r'gammaretroviral',
+        r'betibeglogene', r'lovotibeglogene',   # LV-based gene therapies
+    ]),
+    # ── Gene Therapy: Gene Addition (AAV / non-integrating) ──────────────────
+    ('Gene Addition', [
         r'\baav\d*[-\s.]',
         r'\baav\b(?!.*car)',
         r'\brh\d+[-\s]?aav',
@@ -195,25 +253,6 @@ MODALITY_PATTERNS: list[tuple[str, list[str]]] = [
         r'delandistrogene', r'roctavian',
         r'hemgenix', r'elevidys',
         r'fordadistrogene', r'SRP-9001',
-    ]),
-    # ── Gene Therapy: CRISPR / editing ──────────────────────────────────────
-    ('CRISPR', [
-        r'\bcrispr\b', r'\bcas9\b', r'\bcas12\b',
-        r'crispr.?cas',
-        r'base edit', r'prime edit',
-        r'\bzfn\b', r'zinc finger nuclease',
-        r'\btalen\b',
-        r'exagamglogene', r'casgevy',
-        r'exa-cel',
-    ]),
-    # ── Gene Therapy: Lentiviral ─────────────────────────────────────────────
-    ('Lentiviral', [
-        r'lentiviral vector',
-        r'lentivirus.*vector',
-        r'\blv[-\s]?\d',
-        r'lenti.*transduced',
-        r'retroviral vector',
-        r'gammaretroviral',
     ]),
     # ── RNA Therapy: siRNA ───────────────────────────────────────────────────
     ('siRNA', [
