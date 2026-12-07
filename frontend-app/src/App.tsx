@@ -171,6 +171,11 @@ export default function App() {
           landscape={landscape} sponsors={sponsors} readouts={readouts} regions={regions}
           totalCount={totalCount} topDrug={topDrug} topPh3={topPh3} peakYear={peakYear}
           viewTab={viewTab} setViewTab={setViewTab}
+          onDrugClick={(drug) => {
+            setInputs(prev => ({ ...prev, Drugs: drug }))
+            setQueries(prev => ({ ...prev, Drugs: drug }))
+            switchTab('Drugs')
+          }}
         />
       )}
 
@@ -229,12 +234,13 @@ export default function App() {
 
 /* ── Shared landscape section ──────────────────────── */
 function LandscapeSection({ query, target, drug, loading, landscape, sponsors, readouts, regions,
-  totalCount, topDrug, topPh3, peakYear, viewTab, setViewTab }:
+  totalCount, topDrug, topPh3, peakYear, viewTab, setViewTab, onDrugClick }:
 {
   query: string; target?: string; drug?: string; loading: boolean
   landscape: LandscapeRow[]; sponsors: SponsorRow[]; readouts: ReadoutRow[]; regions: RegionRow[]
   totalCount: number; topDrug: string; topPh3: number; peakYear: ReadoutRow | null
   viewTab: ViewTab; setViewTab: (v: ViewTab) => void
+  onDrugClick?: (drug: string) => void
 }) {
   return (
     <>
@@ -264,7 +270,7 @@ function LandscapeSection({ query, target, drug, loading, landscape, sponsors, r
               {loading
                 ? <div className="skeleton" style={{ height: 200 }} />
                 : landscape.length > 0
-                  ? <LandscapeTable rows={landscape} />
+                  ? <LandscapeTable rows={landscape} onDrugClick={onDrugClick} />
                   : <p style={{ color: 'var(--text-4)', fontSize: 13 }}>No data for "{query}"</p>
               }
             </div>

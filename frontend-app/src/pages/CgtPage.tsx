@@ -168,6 +168,7 @@ function PhaseTimelineChart({ rows }: { rows: ReadoutRow[] }) {
         <YAxis tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} width={28} />
         <Tooltip cursor={{ fill: 'var(--border-2)' }}
           contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
+        <Legend wrapperStyle={{ fontSize: 10 }} iconSize={8} verticalAlign="top" align="right" />
         <ReferenceLine x={currentYear} stroke="var(--text-4)" strokeDasharray="3 3" strokeWidth={1} />
         {TIMELINE_SEGMENTS.map(seg => (
           <Bar key={seg.key} dataKey={seg.key} name={seg.label} stackId="phase" fill={seg.fill} />
@@ -182,19 +183,24 @@ function PhaseBarChart({ stat }: { stat: CgtStat }) {
     { phase: 'Ph 1', count: stat.phase1_count, fill: '#fecaca' },
     { phase: 'Ph 2', count: stat.phase2_count, fill: '#f87171' },
     { phase: 'Ph 3', count: stat.phase3_count, fill: '#dc2626' },
-  ]
+  ].filter(d => d.count > 0)
   return (
-    <ResponsiveContainer width="100%" height={170}>
-      <BarChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -20 }} barCategoryGap="30%">
-        <XAxis dataKey="phase" tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} />
-        <YAxis tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} />
-        <Tooltip cursor={{ fill: 'var(--border-2)' }}
-          contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
-        <Bar dataKey="count" radius={[3, 3, 0, 0]}>
-          {data.map(d => <Cell key={d.phase} fill={d.fill} />)}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+    <>
+      <ResponsiveContainer width="100%" height={170}>
+        <BarChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -20 }} barCategoryGap="30%">
+          <XAxis dataKey="phase" tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} />
+          <YAxis tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} />
+          <Tooltip cursor={{ fill: 'var(--border-2)' }}
+            contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
+          <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+            {data.map(d => <Cell key={d.phase} fill={d.fill} />)}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+      <p style={{ fontSize: 11, color: 'var(--text-4)', marginTop: 4 }}>
+        Ph 1 includes Early Phase 1 · Ph 3 includes Ph 2/3
+      </p>
+    </>
   )
 }
 
@@ -222,7 +228,7 @@ function RegionsBarChart({ rows }: { rows: RegionRow[] }) {
     <div>
       {rows.map(r => (
         <div key={r.country} className="sponsor-row">
-          <div className="sponsor-name" style={{ flex: '0 0 120px' }}>{r.country}</div>
+          <div className="sponsor-name" title={r.country} style={{ flex: '0 0 120px' }}>{r.country}</div>
           <div className="sponsor-bar-track">
             <div className="sponsor-bar-fill" style={{ width: `${(r.count / max) * 100}%` }} />
           </div>
