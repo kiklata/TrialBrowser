@@ -25,9 +25,11 @@ SORT_COLS = {
 
 @router.get("/cgt/stats")
 def cgt_stats(db: Session = Depends(get_db)):
-    """Modality-level breakdown — for the CGT landing page."""
+    """Modality-level breakdown with category + cell_type for two-level landing page."""
     rows = db.execute(text("""
         SELECT
+            category,
+            cell_type,
             modality,
             sum(trial_count)      AS trial_count,
             sum(phase3_count)     AS phase3_count,
@@ -43,8 +45,17 @@ def cgt_stats(db: Session = Depends(get_db)):
                 LIMIT 1
             ) AS top_target
         FROM mv_cgt
-        GROUP BY modality
-        ORDER BY trial_count DESC
+        GROUP BY category, cell_type, modality
+        ORDER BY
+            CASE category
+                WHEN 'Cell Therapy'    THEN 1
+                WHEN 'Gene Therapy'    THEN 2
+                WHEN 'RNA Therapy'     THEN 3
+                WHEN 'Oncolytic Virus' THEN 4
+                ELSE 5
+            END,
+            cell_type NULLS LAST,
+            trial_count DESC
     """)).mappings().all()
     return [dict(r) for r in rows]
 

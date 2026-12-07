@@ -53,6 +53,8 @@ export interface TrialsResponse {
 
 export interface CgtStat {
   modality: string
+  category: string
+  cell_type: string | null
   trial_count: number
   phase3_count: number
   recruiting_count: number

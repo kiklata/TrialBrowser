@@ -1,145 +1,212 @@
 """
-Classify interventions into CGT (Cell & Gene Therapy) modalities.
+Classify interventions into CGT modalities with two-level hierarchy:
+  category  → Cell Therapy | Gene Therapy | RNA Therapy | Oncolytic Virus
+  cell_type → T Cell | NK Cell | Stem Cell | Myeloid/DC | Treg | Islet | CIK | (None for non-cell)
+  modality  → CAR-T | TCR-T | TIL | CAR-NK | NK | HSC | MSC | iPSC | DC Vaccine |
+              CAR-Mac | Treg | Islet | CIK | AAV | Lentiviral | CRISPR |
+              siRNA | ASO | mRNA | Oncolytic Virus
 
-Scans the interventions table, matches names against modality patterns
-(CAR-T, TCR-T, TIL, NK, CAR-NK, HSC, AAV, Lentiviral, CRISPR, siRNA,
-ASO, mRNA, Oncolytic Virus, Other Cell), extracts target antigens for
-cell therapies, and records autologous/allogeneic status.
-
-Output table: cgt_annotations (nct_id, intervention_name, modality,
-target_antigen, is_autologous). Refreshes mv_cgt afterwards.
+Also covers ASO/siRNA/mRNA drugs already in the drugs table (not just intervention names).
 """
 from __future__ import annotations
 import logging, re, psycopg
+from collections import Counter
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("classify_cgt")
 
 DATABASE_URL = "postgresql://trial:trial123@localhost:5432/trialbrowser"
 
-# Order matters — more specific patterns first
-MODALITY_PATTERNS = [
-    # CAR-T
+# ── Cell type lookup (deterministic from modality) ───────────────────────────
+MODALITY_TO_META: dict[str, tuple[str, str]] = {
+    # modality → (category, cell_type)
+    'CAR-T':          ('Cell Therapy',    'T Cell'),
+    'TCR-T':          ('Cell Therapy',    'T Cell'),
+    'TIL':            ('Cell Therapy',    'T Cell'),
+    'γδ T':           ('Cell Therapy',    'T Cell'),
+    'CAR-NK':         ('Cell Therapy',    'NK Cell'),
+    'NK':             ('Cell Therapy',    'NK Cell'),
+    'HSC':            ('Cell Therapy',    'Stem Cell'),
+    'MSC':            ('Cell Therapy',    'Stem Cell'),
+    'iPSC':           ('Cell Therapy',    'Stem Cell'),
+    'DC Vaccine':     ('Cell Therapy',    'Myeloid / DC'),
+    'CAR-Mac':        ('Cell Therapy',    'Myeloid / DC'),
+    'Treg':           ('Cell Therapy',    'Treg'),
+    'Islet':          ('Cell Therapy',    'Islet / Beta Cell'),
+    'CIK':            ('Cell Therapy',    'CIK'),
+    'AAV':            ('Gene Therapy',    None),
+    'Lentiviral':     ('Gene Therapy',    None),
+    'CRISPR':         ('Gene Therapy',    None),
+    'siRNA':          ('RNA Therapy',     None),
+    'ASO':            ('RNA Therapy',     None),
+    'mRNA':           ('RNA Therapy',     None),
+    'Oncolytic Virus':('Oncolytic Virus', None),
+}
+
+# ── Modality patterns (order = priority, specific first) ────────────────────
+MODALITY_PATTERNS: list[tuple[str, list[str]]] = [
+    # ── Cell Therapy: T Cell ────────────────────────────────────────────────
     ('CAR-T', [
         r'chimeric antigen receptor.*t.?cell',
+        r't.?cell.*chimeric antigen receptor',
         r'\bcar[-\s]?t\b',
-        r'\bcar[-\s]?t cells?\b',
         r'\bcart[-\s]?\d',
         r'\banti[-\s]?\w+[-\s]car[-\s]?t',
         r'car19\b', r'cart19\b',
         r'\bcd\d+[-\s]?car[-\s]?t',
-        r'\bcar.*chimeric',
         r'\bcar[-\s]?modified.*t.?cell',
-        r'\bt.?cell.*chimeric antigen',
-        r'thisCART',
-        r'MB-CART',
-        r'IM19 CAR',
-        r'\baxi[-\s]?cel\b',
-        r'axicabtagene',
-        r'tisagenlecleucel',
-        r'lisocabtagene',
-        r'ciltacabtagene',
-        r'idecabtagene',
-        r'brexucabtagene',
+        r'thisCART', r'MB-CART', r'IM19 CAR',
+        r'\baxi[-\s]?cel\b', r'axicabtagene',
+        r'tisagenlecleucel', r'lisocabtagene',
+        r'ciltacabtagene', r'idecabtagene', r'brexucabtagene',
+        r'obecabtagene', r'obe-cel',
     ]),
-    # TCR-T
     ('TCR-T', [
         r'\btcr[-\s]?t\b',
         r'tcr[-\s]?modified.*t.?cell',
         r't.?cell.*receptor.*engineer',
         r'engineered.*tcr',
         r'neoantigen.*tcr',
-        r'afami-cel',
-        r'afamitresgene',
-        r'tebentafusp',
+        r'afami-cel', r'afamitresgene', r'tebentafusp',
+        r'transgenic.*tcr',
     ]),
-    # TIL
     ('TIL', [
         r'\btil\b',
         r'tumor.?infiltrat',
         r'tumour.?infiltrat',
-        r'lifileucel',
-        r'amtagvi',
+        r'lifileucel', r'amtagvi',
+        r'tumor.?reactive.*t.?cell',
+        r'lymphodepleted.*t.?cell',
     ]),
-    # CAR-NK
+    ('γδ T', [
+        r'gamma.?delta.*t.?cell',
+        r'gammadelta.*t',
+        r'\bvgamma\b', r'\bvdelta\b',
+        r'γδ.*t.?cell',
+    ]),
+    # ── Cell Therapy: NK ────────────────────────────────────────────────────
     ('CAR-NK', [
         r'car[-\s]?nk',
         r'chimeric antigen receptor.*nk',
         r'nk.*chimeric antigen receptor',
+        r'car.*natural killer',
+        r'FT596', r'FT576',
     ]),
-    # NK cell therapy (after CAR-NK)
     ('NK', [
         r'\bnk cell',
         r'natural killer cell',
         r'\bnk[-\s]cell',
-        r'nk92',
+        r'nk92', r'nkarta', r'nkgen',
     ]),
-    # HSC gene therapy (stem cell + gene editing/transduction)
+    # ── Cell Therapy: Stem Cell ─────────────────────────────────────────────
     ('HSC', [
         r'cd34\+.*gene',
         r'gene.*cd34\+',
         r'cd34.*transduced',
         r'transduced.*cd34',
         r'hematopoietic stem.*gene',
-        r'gene.*hematopoietic stem',
         r'stem cell.*lentiviral',
         r'lentiviral.*stem cell',
         r'autologous.*transduced.*cd34',
-        r'betibeglogene',
-        r'lovotibeglogene',
-        r'exagamglogene',
-        r'omidubicel',
+        r'betibeglogene', r'lovotibeglogene',
+        r'exagamglogene', r'omidubicel',
+        r'gene.*corrected.*hspc',
+        r'hspc.*gene',
     ]),
-    # Oncolytic virus (before AAV to avoid overlap)
+    ('iPSC', [
+        r'\bipsc\b',
+        r'induced pluripotent',
+        r'ipsc.?derived',
+        r'ipsc.?nk', r'ipsc.?t',
+        r'FT516', r'FT538', r'FT819',
+    ]),
+    ('MSC', [
+        r'mesenchymal stem cell',
+        r'\bmsc\b',
+        r'mesenchymal stromal cell',
+        r'umbilical cord.*stem',
+        r'bone marrow.*mesenchymal',
+        r'adipose.*mesenchymal',
+        r'wharton.?s jelly',
+    ]),
+    # ── Cell Therapy: Myeloid / DC ──────────────────────────────────────────
+    ('CAR-Mac', [
+        r'car[-\s]?mac\b',
+        r'car[-\s]?mono\b',
+        r'car.*macrophage',
+        r'ct-0508',
+    ]),
+    ('DC Vaccine', [
+        r'dendritic cell',
+        r'\bdc vaccine\b', r'\bdc-vaccine\b',
+        r'dc.*vaccine', r'vaccine.*dc\b',
+        r'\bprovenge\b', r'sipuleucel',
+        r'monocyte.*derived.*dc',
+        r'neoantigen.*dc',
+        r'tumor.*antigen.*dc',
+        r'pulsed.*dc',
+        r'dc.*pulsed',
+        r'autologous.*dc',
+        r'allogeneic.*dc',
+        r'CIK.*DC', r'DC.*CIK',
+        r'ctl.*dc', r'dc.*ctl',
+    ]),
+    # ── Cell Therapy: Treg ──────────────────────────────────────────────────
+    ('Treg', [
+        r'\btreg\b',
+        r'regulatory t.?cell',
+        r't.?regulatory',
+        r'car.?treg\b',
+        r'quell.*treg',
+    ]),
+    # ── Cell Therapy: Islet / Beta Cell ─────────────────────────────────────
+    ('Islet', [
+        r'islet.*transplant',
+        r'pancreatic.*islet',
+        r'islet.*cell',
+        r'beta.?cell.*transplant',
+        r'allogeneic.*islet',
+        r'encapsulated.*islet',
+    ]),
+    # ── Cell Therapy: CIK ───────────────────────────────────────────────────
+    ('CIK', [
+        r'\bcik\b(?!.*dc)',
+        r'cytokine.?induced killer',
+    ]),
+    # ── Oncolytic Virus (before AAV) ────────────────────────────────────────
     ('Oncolytic Virus', [
         r'oncolytic',
-        r'talimogene',
-        r'\bt-vec\b',
-        r'\btvec\b',
-        r'\bh101\b',
-        r'cg0070',
-        r'cavatak',
-        r'pelareorep',
-        r'pexastimogene',
-        r'oladenovec',
-        r'teserpaturev',
-        r'nadofaragene',
+        r'talimogene', r'\bt-vec\b', r'\btvec\b',
+        r'\bh101\b', r'cg0070', r'cavatak',
+        r'pelareorep', r'pexastimogene',
+        r'oladenovec', r'teserpaturev', r'nadofaragene',
+        r'enadenotucirev', r'RP1\b', r'RP2\b', r'RP3\b',
     ]),
-    # AAV gene therapy
+    # ── Gene Therapy: AAV ───────────────────────────────────────────────────
     ('AAV', [
-        r'\baav\d*[-\s]',
+        r'\baav\d*[-\s.]',
         r'\baav\b(?!.*car)',
         r'\brh\d+[-\s]?aav',
         r'adeno.?associated virus',
-        r'scaav',
-        r'raav\b',
-        r'voretigene',
-        r'onasemnogene',
-        r'valoctocogene',
-        r'etranacogene',
-        r'fidanacogene',
-        r'benapodocogene',
-        r'delandistrogene',
-        r'roctavian',
-        r'hemgenix',
-        r'elevidys',
+        r'scaav', r'raav\b',
+        r'voretigene', r'onasemnogene',
+        r'valoctocogene', r'etranacogene',
+        r'fidanacogene', r'benapodocogene',
+        r'delandistrogene', r'roctavian',
+        r'hemgenix', r'elevidys',
+        r'fordadistrogene', r'SRP-9001',
     ]),
-    # CRISPR / gene editing
+    # ── Gene Therapy: CRISPR / editing ──────────────────────────────────────
     ('CRISPR', [
-        r'\bcrispr\b',
-        r'\bcas9\b',
-        r'\bcas12\b',
+        r'\bcrispr\b', r'\bcas9\b', r'\bcas12\b',
         r'crispr.?cas',
-        r'base edit',
-        r'prime edit',
+        r'base edit', r'prime edit',
         r'\bzfn\b', r'zinc finger nuclease',
         r'\btalen\b',
-        r'exagamglogene',
-        r'casgevy',
-        r'vertex.*crispr',
+        r'exagamglogene', r'casgevy',
         r'exa-cel',
     ]),
-    # Lentiviral vector
+    # ── Gene Therapy: Lentiviral ─────────────────────────────────────────────
     ('Lentiviral', [
         r'lentiviral vector',
         r'lentivirus.*vector',
@@ -148,122 +215,129 @@ MODALITY_PATTERNS = [
         r'retroviral vector',
         r'gammaretroviral',
     ]),
-    # siRNA
+    # ── RNA Therapy: siRNA ───────────────────────────────────────────────────
     ('siRNA', [
-        r'\bsirna\b',
-        r'small interfering rna',
-        r'\brnai\b',
-        r'inclisiran',
-        r'patisiran',
-        r'givosiran',
-        r'lumasiran',
-        r'vutrisiran',
-        r'fitusiran',
-        r'nedosiran',
-        r'cemdisiran',
-        r'cosdosiran',
+        r'\bsirna\b', r'small interfering rna', r'\brnai\b',
+        r'\binclisiran\b', r'\bleqvio\b',
+        r'\bpatisiran\b', r'\bonpattro\b',
+        r'\bgivosiran\b', r'\bgivlaari\b',
+        r'\blumasiran\b', r'\boxlumo\b',
+        r'\bvutrisiran\b', r'\bamvuttra\b',
+        r'\bfitusiran\b',
+        r'\bnedosiran\b', r'\bbyooviz\b',
+        r'\bcemdisiran\b',
+        r'\bcosdosiran\b',
+        r'\bzodasiren\b',
     ]),
-    # ASO (antisense oligonucleotide)
+    # ── RNA Therapy: ASO ─────────────────────────────────────────────────────
     ('ASO', [
         r'antisense oligonucleotide',
-        r'\baso\b(?!.*cao)',
-        r'nusinersen',
-        r'spinraza',
-        r'eteplirsen',
-        r'golodirsen',
-        r'viltolarsen',
-        r'casimersen',
-        r'inotersen',
-        r'eplontersen',
-        r'mipomersen',
-        r'volanesorsen',
-        r'tofersen',
-        r'wainua',
-        r'imetelstat',
-        r'fomivirsen',
+        r'\baso\b(?!\w)',
+        r'\bnusinersen\b', r'\bspinraza\b',
+        r'\beteplirsen\b', r'\bexondys\b',
+        r'\bgolodirsen\b', r'\bvyondys\b',
+        r'\bviltolarsen\b', r'\bviltepso\b',
+        r'\bcasimersen\b', r'\bamondys\b',
+        r'\binotersen\b', r'\btegsedi\b',
+        r'\beplontersen\b', r'\bwainua\b',
+        r'\bmipomersen\b', r'\bkynamro\b',
+        r'\bvolanesorsen\b', r'\bwaylivra\b',
+        r'\btofersen\b', r'\bqalsody\b',
+        r'\bimetelstat\b', r'\bryzykind\b',
+        r'\bfomivirsen\b',
+        r'\bgapmer\b',
     ]),
-    # mRNA therapy (exclude vaccines — keep cancer mRNA vaccines)
+    # ── RNA Therapy: mRNA ────────────────────────────────────────────────────
     ('mRNA', [
-        r'\bmrna\b.*therap',
-        r'\bmrna\b.*replac',
-        r'\bmrna\b.*encod',
-        r'saRNA',
-        r'self.?amplifying.*mrna',
+        # Named mRNA products
+        r'\bbnt162\b', r'\bbnt111\b', r'\bbnt113\b', r'\bbnt116\b',
+        r'\bmrna-12\d\d\b', r'\bmrna-10\d\d\b', r'\bmrna-\d{4}\b',
+        r'\bcomirnaty\b', r'\bspikevax\b',
+        # Generic patterns
+        r'\bmrna vaccine\b', r'\bmrna.?based vaccine\b',
+        r'self.?amplifying.*mrna', r'\bsarna\b', r'\bsamrna\b',
+        r'mrna.*therap', r'mrna.*replac', r'mrna.*encod',
+        r'lipid.*nanoparticle.*mrna', r'lnp.*mrna',
+        r'\bmrna.*cancer', r'cancer.*\bmrna\b',
+        r'neoantigen.*mrna', r'mrna.*neoantigen',
+        r'circular.*mrna', r'self.?replicat.*rna',
         r'mrt5005',
-        r'mrna.?4359',
-        r'mrna.?1944',
-    ]),
-    # Other cell therapy (MSC, DC, iPSC-derived, Treg, etc.) — catch-all
-    ('Other Cell', [
-        r'mesenchymal stem cell',
-        r'\bmsc\b',
-        r'dendritic cell',
-        r'\bdc vaccine\b',
-        r'provenge',
-        r'sipuleucel',
-        r'\btreg\b',
-        r'regulatory t.?cell',
-        r'\bipsc\b',
-        r'induced pluripotent',
-        r'car.?mac\b',
-        r'car.?mono\b',
-        r'car.?treg\b',
-        r'islet.*transplant',
-        r'pancreatic.*islet',
     ]),
 ]
 
-# Target antigen extraction from cell-therapy intervention names
-TARGET_ANTIGEN_PATTERNS = [
-    (r'\bbcma\b', 'BCMA'),
-    (r'\btnfrsf17\b', 'BCMA'),
-    (r'\bcd19\b', 'CD19'),
-    (r'\bcd22\b', 'CD22'),
-    (r'\bcd7\b', 'CD7'),
-    (r'\bcd30\b', 'CD30'),
-    (r'\bcd33\b', 'CD33'),
-    (r'\bcd38\b', 'CD38'),
-    (r'\bcd70\b', 'CD70'),
-    (r'\bcd123\b', 'CD123'),
-    (r'\bcd138\b', 'CD138'),
-    (r'\bcd5\b', 'CD5'),
-    (r'\bcd4\b(?!\d)', 'CD4'),
-    (r'\bgprc5d\b', 'GPRC5D'),
-    (r'\bfcrl5\b', 'FCRL5'),
-    (r'\bgd2\b', 'GD2'),
-    (r'\bher2\b', 'HER2'),
-    (r'\begfr\b', 'EGFR'),
-    (r'\bmsln\b|mesothelin', 'MSLN'),
-    (r'\bepcam\b', 'EPCAM'),
-    (r'\bmuc1\b', 'MUC1'),
-    (r'\bmuc16\b', 'MUC16'),
-    (r'\bgpc3\b', 'GPC3'),
-    (r'\bcea\b', 'CEA'),
-    (r'\bpsma\b', 'PSMA'),
-    (r'\bflt3\b', 'FLT3'),
-    (r'\bcs1\b|slamf7', 'SLAMF7'),
-    (r'\bcs7\b', 'CS7'),
-    (r'\bpd[-\s]?l1\b', 'PDL1'),
-    (r'\btrop[-\s]?2\b', 'TROP2'),
-    (r'\bhgf\b', 'HGF'),
-    (r'\btagln2\b', 'TAGLN2'),
+# ── Drug-name → modality map (for drugs-table lookup pass) ──────────────────
+DRUG_NAME_TO_MODALITY: dict[str, str] = {
+    # siRNA
+    'inclisiran': 'siRNA', 'leqvio': 'siRNA',
+    'patisiran': 'siRNA', 'onpattro': 'siRNA',
+    'givosiran': 'siRNA', 'givlaari': 'siRNA',
+    'lumasiran': 'siRNA', 'oxlumo': 'siRNA',
+    'vutrisiran': 'siRNA', 'amvuttra': 'siRNA',
+    'fitusiran': 'siRNA',
+    'nedosiran': 'siRNA',
+    'cemdisiran': 'siRNA',
+    'cosdosiran': 'siRNA',
+    # ASO
+    'nusinersen': 'ASO', 'spinraza': 'ASO',
+    'eteplirsen': 'ASO', 'exondys 51': 'ASO',
+    'golodirsen': 'ASO', 'vyondys 45': 'ASO',
+    'viltolarsen': 'ASO', 'viltepso': 'ASO',
+    'casimersen': 'ASO', 'amondys 45': 'ASO',
+    'inotersen': 'ASO', 'tegsedi': 'ASO',
+    'eplontersen': 'ASO', 'wainua': 'ASO',
+    'mipomersen': 'ASO', 'kynamro': 'ASO',
+    'volanesorsen': 'ASO', 'waylivra': 'ASO',
+    'tofersen': 'ASO', 'qalsody': 'ASO',
+    'imetelstat': 'ASO', 'ryzykind': 'ASO',
+    'fomivirsen': 'ASO',
+    # mRNA
+    'bnt162b2': 'mRNA', 'comirnaty': 'mRNA',
+    'mrna-1273': 'mRNA', 'spikevax': 'mRNA',
+    'mrna-1345': 'mRNA', 'mrna-1010': 'mRNA',
+    'mrna-1647': 'mRNA', 'mrna-1283': 'mRNA',
+    'mrna-1083': 'mRNA', 'mrna-4157': 'mRNA',
+    'mrna-4359': 'mRNA',
+}
+
+# ── Target antigen extraction ────────────────────────────────────────────────
+TARGET_ANTIGEN_PATTERNS: list[tuple[str, str]] = [
+    (r'\bbcma\b', 'BCMA'), (r'\btnfrsf17\b', 'BCMA'),
+    (r'\bcd19\b', 'CD19'), (r'\bcd22\b', 'CD22'),
+    (r'\bcd7\b', 'CD7'), (r'\bcd30\b', 'CD30'),
+    (r'\bcd33\b', 'CD33'), (r'\bcd38\b', 'CD38'),
+    (r'\bcd70\b', 'CD70'), (r'\bcd123\b', 'CD123'),
+    (r'\bcd138\b', 'CD138'), (r'\bcd5\b', 'CD5'),
+    (r'\bcd4\b(?!\d)', 'CD4'), (r'\bgprc5d\b', 'GPRC5D'),
+    (r'\bfcrl5\b', 'FCRL5'), (r'\bgd2\b', 'GD2'),
+    (r'\bher2\b', 'HER2'), (r'\begfr\b', 'EGFR'),
+    (r'\bmsln\b|mesothelin', 'MSLN'), (r'\bepcam\b', 'EPCAM'),
+    (r'\bmuc1\b', 'MUC1'), (r'\bmuc16\b', 'MUC16'),
+    (r'\bgpc3\b', 'GPC3'), (r'\bcea\b', 'CEA'),
+    (r'\bpsma\b', 'PSMA'), (r'\bflt3\b', 'FLT3'),
+    (r'\bslamf7\b|cs1\b', 'SLAMF7'), (r'\bpd[-\s]?l1\b', 'PDL1'),
+    (r'\btrop[-\s]?2\b', 'TROP2'), (r'\bcd20\b', 'CD20'),
+    (r'\bcd10\b', 'CD10'), (r'\bcd44\b', 'CD44'),
+    (r'\bfolr1\b|folate receptor', 'FOLR1'),
+    (r'\bror1\b', 'ROR1'), (r'\bnkg2d\b', 'NKG2D'),
 ]
 
-AUTOLOGOUS_PATTERNS = [re.compile(p, re.IGNORECASE) for p in [r'autolog', r'自体']]
-ALLOGENEIC_PATTERNS = [re.compile(p, re.IGNORECASE) for p in
-                       [r'allogene', r'allogenic', r'universal', r'off.the.shelf', r'ipsc', r'\bucar', r'allograft']]
+CELL_MODALITIES = {
+    'CAR-T', 'TCR-T', 'TIL', 'γδ T', 'CAR-NK', 'NK',
+    'DC Vaccine', 'CAR-Mac',
+}
+
+AUTOLOGOUS_RE = re.compile(r'autolog|自体', re.IGNORECASE)
+ALLOGENEIC_RE = re.compile(r'allogene|allogenic|universal|off.the.shelf|ipsc|\bucar|allograft', re.IGNORECASE)
 
 COMPILED_MODALITIES = [
-    (modality, [re.compile(p, re.IGNORECASE) for p in pats])
-    for modality, pats in MODALITY_PATTERNS
+    (mod, [re.compile(p, re.IGNORECASE) for p in pats])
+    for mod, pats in MODALITY_PATTERNS
 ]
-COMPILED_ANTIGENS = [(re.compile(p, re.IGNORECASE), antigen) for p, antigen in TARGET_ANTIGEN_PATTERNS]
-
-CELL_MODALITIES = {'CAR-T', 'TCR-T', 'NK', 'TIL', 'CAR-NK'}
+COMPILED_ANTIGENS = [(re.compile(p, re.IGNORECASE), ag) for p, ag in TARGET_ANTIGEN_PATTERNS]
 
 
 def classify(name: str) -> tuple[str | None, str | None, bool | None]:
-    """Return (modality, target_antigen, is_autologous) for an intervention name."""
+    """Return (modality, antigen, is_autologous)."""
     modality = None
     for mod, pats in COMPILED_MODALITIES:
         if any(p.search(name) for p in pats):
@@ -274,18 +348,18 @@ def classify(name: str) -> tuple[str | None, str | None, bool | None]:
 
     antigen = None
     if modality in CELL_MODALITIES:
-        for pat, antigen_name in COMPILED_ANTIGENS:
+        for pat, ag in COMPILED_ANTIGENS:
             if pat.search(name):
-                antigen = antigen_name
+                antigen = ag
                 break
 
-    is_autologous: bool | None = None
-    if any(p.search(name) for p in AUTOLOGOUS_PATTERNS):
-        is_autologous = True
-    elif any(p.search(name) for p in ALLOGENEIC_PATTERNS):
-        is_autologous = False
+    is_auto: bool | None = None
+    if AUTOLOGOUS_RE.search(name):
+        is_auto = True
+    elif ALLOGENEIC_RE.search(name):
+        is_auto = False
 
-    return modality, antigen, is_autologous
+    return modality, antigen, is_auto
 
 
 def main():
@@ -295,6 +369,7 @@ def main():
     cur.execute("TRUNCATE cgt_annotations")
     conn.commit()
 
+    # ── Pass 1: scan interventions table ────────────────────────────────────
     cur.execute("""
         SELECT DISTINCT nct_id, name
         FROM interventions
@@ -303,76 +378,117 @@ def main():
           AND length(name) BETWEEN 3 AND 200
     """)
     rows = cur.fetchall()
-    log.info("Scanning %d distinct (nct_id, intervention) rows", len(rows))
+    log.info("Pass 1: scanning %d (nct_id, intervention) rows", len(rows))
 
-    from collections import Counter
     modality_counts: Counter[str] = Counter()
-    annotated = 0
     inserts: list[tuple] = []
 
     for nct_id, name in rows:
         modality, antigen, is_auto = classify(name)
         if not modality:
             continue
-        inserts.append((nct_id, name, modality, antigen, is_auto))
+        category, cell_type = MODALITY_TO_META.get(modality, (None, None))
+        inserts.append((nct_id, name, modality, antigen, is_auto, category, cell_type))
         modality_counts[modality] += 1
-        annotated += 1
         if len(inserts) >= 5000:
             cur.executemany("""
-                INSERT INTO cgt_annotations (nct_id, intervention_name, modality, target_antigen, is_autologous)
-                VALUES (%s, %s, %s, %s, %s)
-                ON CONFLICT (nct_id, intervention_name) DO NOTHING
+                INSERT INTO cgt_annotations
+                  (nct_id, intervention_name, modality, target_antigen, is_autologous, category, cell_type)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (nct_id, intervention_name) DO UPDATE
+                  SET modality=EXCLUDED.modality, category=EXCLUDED.category,
+                      cell_type=EXCLUDED.cell_type
             """, inserts)
             conn.commit()
             inserts = []
 
     if inserts:
         cur.executemany("""
-            INSERT INTO cgt_annotations (nct_id, intervention_name, modality, target_antigen, is_autologous)
-            VALUES (%s, %s, %s, %s, %s)
-            ON CONFLICT (nct_id, intervention_name) DO NOTHING
+            INSERT INTO cgt_annotations
+              (nct_id, intervention_name, modality, target_antigen, is_autologous, category, cell_type)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (nct_id, intervention_name) DO UPDATE
+              SET modality=EXCLUDED.modality, category=EXCLUDED.category,
+                  cell_type=EXCLUDED.cell_type
         """, inserts)
         conn.commit()
+    log.info("Pass 1: annotated %d interventions", sum(modality_counts.values()))
 
-    log.info("Annotated %d interventions", annotated)
-    for mod, cnt in modality_counts.most_common():
-        log.info("  %-16s %6d interventions", mod, cnt)
-
-    # Distinct trials per modality
+    # ── Pass 2: pick up ASO/siRNA/mRNA via canonical drug names ─────────────
+    # These drugs are in the drugs table with INN names; their intervention
+    # name in the trial may differ (e.g. "Spinraza" vs "nusinersen").
+    drug_names_list = list(DRUG_NAME_TO_MODALITY.keys())
     cur.execute("""
-        SELECT modality, count(DISTINCT nct_id) FROM cgt_annotations GROUP BY modality ORDER BY 2 DESC
+        SELECT DISTINCT td.nct_id, d.name AS drug_name
+        FROM drugs d
+        JOIN trial_drugs td ON td.drug_id = d.id
+        WHERE lower(d.name) = ANY(%s)
+    """, (drug_names_list,))
+    drug_rows = cur.fetchall()
+    log.info("Pass 2: %d (nct_id, drug) rows via drugs table", len(drug_rows))
+
+    p2_inserts: list[tuple] = []
+    for nct_id, drug_name in drug_rows:
+        modality = DRUG_NAME_TO_MODALITY.get(drug_name.lower())
+        if not modality:
+            continue
+        category, cell_type = MODALITY_TO_META.get(modality, (None, None))
+        p2_inserts.append((nct_id, drug_name, modality, None, None, category, cell_type))
+        modality_counts[modality] += 1
+
+    if p2_inserts:
+        cur.executemany("""
+            INSERT INTO cgt_annotations
+              (nct_id, intervention_name, modality, target_antigen, is_autologous, category, cell_type)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (nct_id, intervention_name) DO NOTHING
+        """, p2_inserts)
+        conn.commit()
+    log.info("Pass 2: added %d rows", len(p2_inserts))
+
+    # ── Stats ────────────────────────────────────────────────────────────────
+    for mod, cnt in modality_counts.most_common():
+        log.info("  %-18s %5d interventions", mod, cnt)
+
+    cur.execute("""
+        SELECT modality, cell_type, count(DISTINCT nct_id)
+        FROM cgt_annotations GROUP BY modality, cell_type ORDER BY 3 DESC
     """)
     log.info("Distinct trials per modality:")
-    for mod, cnt in cur.fetchall():
-        log.info("  %-16s %6d trials", mod, cnt)
+    for mod, ct, cnt in cur.fetchall():
+        log.info("  %-18s [%-18s] %5d trials", mod, ct or '—', cnt)
 
-    # Materialized view
+    # ── Rebuild materialized view ────────────────────────────────────────────
     cur.execute("DROP MATERIALIZED VIEW IF EXISTS mv_cgt")
     conn.commit()
     cur.execute("""
         CREATE MATERIALIZED VIEW mv_cgt AS
         SELECT
-            modality,
-            target_antigen,
-            count(DISTINCT ca.nct_id) AS trial_count,
-            count(DISTINCT ca.nct_id) FILTER (WHERE t.phase = 'PHASE3') AS phase3_count,
-            count(DISTINCT ca.nct_id) FILTER (WHERE t.status = 'RECRUITING') AS recruiting_count,
-            count(DISTINCT ca.nct_id) FILTER (WHERE t.phase IN ('EARLY_PHASE1','PHASE1')) AS phase1_count,
-            count(DISTINCT ca.nct_id) FILTER (WHERE t.phase IN ('PHASE2','PHASE2_3')) AS phase2_count
+            ca.category,
+            ca.cell_type,
+            ca.modality,
+            ca.target_antigen,
+            count(DISTINCT ca.nct_id)                                               AS trial_count,
+            count(DISTINCT ca.nct_id) FILTER (WHERE t.phase = 'PHASE3')             AS phase3_count,
+            count(DISTINCT ca.nct_id) FILTER (WHERE t.status = 'RECRUITING')        AS recruiting_count,
+            count(DISTINCT ca.nct_id) FILTER (WHERE t.phase IN ('EARLY_PHASE1','PHASE1'))      AS phase1_count,
+            count(DISTINCT ca.nct_id) FILTER (WHERE t.phase IN ('PHASE2','PHASE2_3'))          AS phase2_count
         FROM cgt_annotations ca
         JOIN trials t ON t.nct_id = ca.nct_id
-        GROUP BY modality, target_antigen
+        GROUP BY ca.category, ca.cell_type, ca.modality, ca.target_antigen
     """)
-    cur.execute("CREATE UNIQUE INDEX idx_mv_cgt ON mv_cgt(modality, coalesce(target_antigen,''))")
+    cur.execute("""
+        CREATE UNIQUE INDEX idx_mv_cgt
+        ON mv_cgt(modality, coalesce(target_antigen,''))
+    """)
     conn.commit()
-    log.info("mv_cgt created and populated")
 
     cur.execute("SELECT count(*) FROM cgt_annotations")
     log.info("cgt_annotations total: %d", cur.fetchone()[0])
+    log.info("mv_cgt rebuilt. DONE")
 
     cur.close()
     conn.close()
-    log.info("DONE")
 
 
 if __name__ == "__main__":

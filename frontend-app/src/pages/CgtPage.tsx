@@ -1,27 +1,25 @@
-// CGT (Cell & Gene Therapy) tab — modality landing + detail view
+// CGT (Cell & Gene Therapy) tab — two-level landing: category → cell_type → modality
 import { useEffect, useState } from 'react'
 import { fetchCgtStats, fetchCgtTargets, fetchCgtTrials } from '../api'
 import type { CgtStat, CgtTargetRow, CgtTrial } from '../types'
 
-// Modality display config
-const MODALITY_META: Record<string, { icon: string; color: string; group: string }> = {
-  'CAR-T':          { icon: '🧬', color: '#dc2626', group: 'Cell Therapy' },
-  'TCR-T':          { icon: '🔬', color: '#b91c1c', group: 'Cell Therapy' },
-  'TIL':            { icon: '💊', color: '#ef4444', group: 'Cell Therapy' },
-  'NK':             { icon: '🛡️', color: '#f97316', group: 'Cell Therapy' },
-  'CAR-NK':         { icon: '⚡', color: '#ea580c', group: 'Cell Therapy' },
-  'HSC':            { icon: '🌱', color: '#16a34a', group: 'Cell Therapy' },
-  'Other Cell':     { icon: '🔵', color: '#6b7280', group: 'Cell Therapy' },
-  'AAV':            { icon: '🧪', color: '#7c3aed', group: 'Gene Therapy' },
-  'Lentiviral':     { icon: '🔗', color: '#5b21b6', group: 'Gene Therapy' },
-  'CRISPR':         { icon: '✂️', color: '#4f46e5', group: 'Gene Therapy' },
-  'siRNA':          { icon: '📡', color: '#0369a1', group: 'RNA Therapy' },
-  'ASO':            { icon: '📋', color: '#0284c7', group: 'RNA Therapy' },
-  'mRNA':           { icon: '💉', color: '#0891b2', group: 'RNA Therapy' },
-  'Oncolytic Virus':{ icon: '🦠', color: '#059669', group: 'Oncolytic Virus' },
+// Modality icons
+const MODALITY_ICON: Record<string, string> = {
+  'CAR-T': '🧬', 'TCR-T': '🔬', 'TIL': '🩸', 'γδ T': '⚗️',
+  'CAR-NK': '⚡', 'NK': '🛡️',
+  'HSC': '🌱', 'MSC': '🔵', 'iPSC': '🔄',
+  'DC Vaccine': '💉', 'CAR-Mac': '🦠',
+  'Treg': '⚖️', 'Islet': '🍬', 'CIK': '🔺',
+  'AAV': '🧪', 'Lentiviral': '🔗', 'CRISPR': '✂️',
+  'siRNA': '📡', 'ASO': '📋', 'mRNA': '💊',
+  'Oncolytic Virus': '🦠',
 }
 
-const GROUPS = ['Cell Therapy', 'Gene Therapy', 'RNA Therapy', 'Oncolytic Virus']
+// Cell type display order within Cell Therapy
+const CELL_TYPE_ORDER = ['T Cell', 'NK Cell', 'Stem Cell', 'Myeloid / DC', 'Treg', 'Islet / Beta Cell', 'CIK']
+
+// Top-level categories and their order
+const CATEGORIES = ['Cell Therapy', 'Gene Therapy', 'RNA Therapy', 'Oncolytic Virus']
 
 function PhaseBadge({ phase }: { phase: string | null }) {
   if (!phase) return null
@@ -43,12 +41,7 @@ function StatusBadge({ status }: { status: string | null }) {
 
 type SortKey = 'nct_id' | 'completion' | 'enrollment' | 'status' | 'phase'
 
-interface TrialListProps {
-  modality?: string
-  target?: string
-}
-
-function CgtTrialList({ modality, target }: TrialListProps) {
+function CgtTrialList({ modality, target }: { modality?: string; target?: string }) {
   const [data, setData] = useState<{ total: number; page: number; page_size: number; items: CgtTrial[] } | null>(null)
   const [loading, setLoading] = useState(false)
   const [phase, setPhase] = useState('')
@@ -73,7 +66,7 @@ function CgtTrialList({ modality, target }: TrialListProps) {
   useEffect(() => { load(1) }, [modality, target, sort, sortDir]) // eslint-disable-line
 
   const toggleSort = (k: SortKey) => {
-    if (sort === k) { setSortDir(d => d === 'desc' ? 'asc' : 'desc') }
+    if (sort === k) setSortDir(d => d === 'desc' ? 'asc' : 'desc')
     else { setSort(k); setSortDir('desc') }
     setTimeout(() => load(1), 0)
   }
@@ -153,21 +146,14 @@ function CgtTrialList({ modality, target }: TrialListProps) {
   )
 }
 
-/* ── Detail view: modality → target antigen breakdown + trials ── */
-interface DetailProps {
-  modality: string
-  stat: CgtStat
-  onBack: () => void
-}
-
-function CgtDetail({ modality, stat, onBack }: DetailProps) {
+/* ── Detail view ── */
+function CgtDetail({ stat, onBack }: { stat: CgtStat; onBack: () => void }) {
   const [targets, setTargets] = useState<CgtTargetRow[]>([])
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null)
-  const meta = MODALITY_META[modality] ?? { icon: '🧬', color: '#6b7280', group: '' }
 
   useEffect(() => {
-    fetchCgtTargets(modality).then(setTargets)
-  }, [modality])
+    fetchCgtTargets(stat.modality).then(setTargets)
+  }, [stat.modality])
 
   return (
     <div style={{ padding: '24px 28px' }}>
@@ -178,8 +164,9 @@ function CgtDetail({ modality, stat, onBack }: DetailProps) {
       }}>← Back</button>
 
       <div className="page-heading" style={{ padding: 0, marginBottom: 20 }}>
-        <h1>{meta.icon} {modality}</h1>
+        <h1>{MODALITY_ICON[stat.modality] ?? '🧬'} {stat.modality}</h1>
         <p>
+          {stat.category}{stat.cell_type ? ` · ${stat.cell_type}` : ''} ·{' '}
           {stat.trial_count.toLocaleString()} trials · {stat.phase3_count} Phase 3 · {stat.recruiting_count} Recruiting
         </p>
       </div>
@@ -191,20 +178,17 @@ function CgtDetail({ modality, stat, onBack }: DetailProps) {
               <div className="card-title">Target antigens</div>
               <div className="card-subtitle">Click to filter trials</div>
               {targets.map(t => (
-                <div
-                  key={t.target_antigen}
+                <div key={t.target_antigen}
                   onClick={() => setSelectedTarget(selectedTarget === t.target_antigen ? null : t.target_antigen)}
                   style={{
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                     padding: '7px 10px', borderRadius: 6, cursor: 'pointer', marginBottom: 2,
                     background: selectedTarget === t.target_antigen ? 'var(--accent-lt)' : 'transparent',
-                    transition: 'background .1s',
-                  }}
-                >
-                  <span style={{
-                    fontWeight: 600, fontSize: 13,
-                    color: selectedTarget === t.target_antigen ? 'var(--accent)' : 'var(--text-1)',
-                  }}>{t.target_antigen}</span>
+                  }}>
+                  <span style={{ fontWeight: 600, fontSize: 13,
+                    color: selectedTarget === t.target_antigen ? 'var(--accent)' : 'var(--text-1)' }}>
+                    {t.target_antigen}
+                  </span>
                   <div style={{ display: 'flex', gap: 8, fontSize: 12, color: 'var(--text-3)' }}>
                     <span>{t.trial_count}</span>
                     {t.recruiting_count > 0 && (
@@ -220,7 +204,7 @@ function CgtDetail({ modality, stat, onBack }: DetailProps) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="card">
             <div className="card-title" style={{ marginBottom: 16 }}>
-              Trials {selectedTarget ? `— ${modality} × ${selectedTarget}` : `— all ${modality}`}
+              Trials {selectedTarget ? `— ${stat.modality} × ${selectedTarget}` : `— all ${stat.modality}`}
               {selectedTarget && (
                 <button onClick={() => setSelectedTarget(null)} style={{
                   marginLeft: 10, background: 'none', border: 'none', cursor: 'pointer',
@@ -228,7 +212,7 @@ function CgtDetail({ modality, stat, onBack }: DetailProps) {
                 }}>✕ clear</button>
               )}
             </div>
-            <CgtTrialList modality={modality} target={selectedTarget ?? undefined} />
+            <CgtTrialList modality={stat.modality} target={selectedTarget ?? undefined} />
           </div>
         </div>
       </div>
@@ -236,12 +220,37 @@ function CgtDetail({ modality, stat, onBack }: DetailProps) {
   )
 }
 
-/* ── Landing: modality cards grouped by category ── */
-interface Props {
-  initialModality?: string
+/* ── Modality card ── */
+function ModalityCard({ s, onClick }: { s: CgtStat; onClick: () => void }) {
+  return (
+    <button className="target-card" onClick={onClick}>
+      <div className="target-card-name" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15 }}>
+        <span>{MODALITY_ICON[s.modality] ?? '🧬'}</span>
+        <span>{s.modality}</span>
+      </div>
+      <div className="target-stats">
+        <div>
+          <div className="target-stat-value">{s.trial_count.toLocaleString()}</div>
+          <div className="target-stat-label">Trials</div>
+        </div>
+        <div>
+          <div className="target-stat-value red">{s.phase3_count}</div>
+          <div className="target-stat-label">Phase 3</div>
+        </div>
+        <div>
+          <div className="target-stat-value green">{s.recruiting_count}</div>
+          <div className="target-stat-label">Recruiting</div>
+        </div>
+      </div>
+      {s.top_target && (
+        <div className="target-top-drug">Top target: <strong>{s.top_target}</strong></div>
+      )}
+    </button>
+  )
 }
 
-export function CgtPage({ initialModality }: Props) {
+/* ── Landing page ── */
+export function CgtPage({ initialModality }: { initialModality?: string }) {
   const [stats, setStats] = useState<CgtStat[]>([])
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<string | null>(initialModality ?? null)
@@ -255,9 +264,8 @@ export function CgtPage({ initialModality }: Props) {
   }, [initialModality])
 
   const selectedStat = stats.find(s => s.modality === selected)
-
   if (selected && selectedStat) {
-    return <CgtDetail modality={selected} stat={selectedStat} onBack={() => setSelected(null)} />
+    return <CgtDetail stat={selectedStat} onBack={() => setSelected(null)} />
   }
 
   const totalTrials = stats.reduce((s, r) => s + r.trial_count, 0)
@@ -269,57 +277,68 @@ export function CgtPage({ initialModality }: Props) {
           ? <div className="skeleton" style={{ height: 28, width: 320 }} />
           : <>
               <h1>{totalTrials.toLocaleString()} CGT trials indexed</h1>
-              <p>Cell therapy · Gene therapy · RNA therapy · Oncolytic virus — click any modality to explore</p>
+              <p>Cell therapy · Gene therapy · RNA therapy · Oncolytic virus</p>
             </>
         }
       </div>
 
-      {GROUPS.map(group => {
-        const groupStats = stats.filter(s => (MODALITY_META[s.modality]?.group ?? 'Other') === group)
-        if (groupStats.length === 0 && !loading) return null
+      {CATEGORIES.map(category => {
+        const catStats = stats.filter(s => s.category === category)
+        if (catStats.length === 0 && !loading) return null
+
+        // For Cell Therapy: group by cell_type, then render each group
+        if (category === 'Cell Therapy') {
+          const cellTypes = CELL_TYPE_ORDER.filter(ct =>
+            catStats.some(s => s.cell_type === ct)
+          )
+          return (
+            <div key={category} style={{ padding: '20px 28px 0' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase',
+                letterSpacing: '.5px', marginBottom: 14, borderBottom: '2px solid var(--accent)',
+                paddingBottom: 6, display: 'inline-block' }}>{category}</div>
+
+              {loading
+                ? <div className="targets-grid" style={{ padding: 0 }}>
+                    {[...Array(6)].map((_, i) => <div key={i} className="skeleton" style={{ height: 130, borderRadius: 10 }} />)}
+                  </div>
+                : cellTypes.map(cellType => {
+                    const group = catStats.filter(s => s.cell_type === cellType)
+                    return (
+                      <div key={cellType} style={{ marginBottom: 20 }}>
+                        <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-3)',
+                          textTransform: 'uppercase', letterSpacing: '.5px',
+                          marginBottom: 8, marginTop: 12 }}>{cellType}</div>
+                        <div className="targets-grid" style={{ padding: 0 }}>
+                          {group.map(s => (
+                            <ModalityCard key={s.modality} s={s} onClick={() => setSelected(s.modality)} />
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })
+              }
+            </div>
+          )
+        }
+
+        // Gene Therapy / RNA Therapy / Oncolytic Virus: flat grid
         return (
-          <div key={group} style={{ padding: '20px 28px 0' }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-3)', textTransform: 'uppercase',
-              letterSpacing: '.6px', marginBottom: 10 }}>{group}</div>
+          <div key={category} style={{ padding: '20px 28px 0' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase',
+              letterSpacing: '.5px', marginBottom: 14, borderBottom: '2px solid var(--indigo)',
+              paddingBottom: 6, display: 'inline-block' }}>{category}</div>
             <div className="targets-grid" style={{ padding: 0, marginBottom: 8 }}>
               {loading
                 ? [...Array(3)].map((_, i) => <div key={i} className="skeleton" style={{ height: 130, borderRadius: 10 }} />)
-                : groupStats.map(s => {
-                    const meta = MODALITY_META[s.modality] ?? { icon: '🧬', color: '#6b7280' }
-                    return (
-                      <button key={s.modality} className="target-card" onClick={() => setSelected(s.modality)}>
-                        <div className="target-card-name" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span>{meta.icon}</span>
-                          <span>{s.modality}</span>
-                        </div>
-                        <div className="target-stats">
-                          <div>
-                            <div className="target-stat-value">{s.trial_count.toLocaleString()}</div>
-                            <div className="target-stat-label">Trials</div>
-                          </div>
-                          <div>
-                            <div className="target-stat-value red">{s.phase3_count}</div>
-                            <div className="target-stat-label">Phase 3</div>
-                          </div>
-                          <div>
-                            <div className="target-stat-value green">{s.recruiting_count}</div>
-                            <div className="target-stat-label">Recruiting</div>
-                          </div>
-                        </div>
-                        {s.top_target && (
-                          <div className="target-top-drug">
-                            Top target: <strong>{s.top_target}</strong>
-                          </div>
-                        )}
-                      </button>
-                    )
-                  })
+                : catStats.map(s => (
+                    <ModalityCard key={s.modality} s={s} onClick={() => setSelected(s.modality)} />
+                  ))
               }
             </div>
           </div>
         )
       })}
+      <div style={{ height: 32 }} />
     </div>
   )
 }
-
