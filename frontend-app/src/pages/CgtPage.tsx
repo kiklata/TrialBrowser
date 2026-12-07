@@ -1,7 +1,8 @@
 // CGT (Cell & Gene Therapy) tab — two-level landing: category → cell_type → modality
 import { useEffect, useState } from 'react'
-import { fetchCgtStats, fetchCgtTargets, fetchCgtTrials } from '../api'
-import type { CgtStat, CgtTargetRow, CgtTrial } from '../types'
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from 'recharts'
+import { fetchCgtStats, fetchCgtTargets, fetchCgtTrials, fetchCgtConditions, fetchCgtSponsors, fetchReadouts, fetchRegions } from '../api'
+import type { CgtStat, CgtTargetRow, CgtTrial, ReadoutRow, RegionRow } from '../types'
 
 // Modality icons
 const MODALITY_ICON: Record<string, string> = {
@@ -146,13 +147,112 @@ function CgtTrialList({ modality, target }: { modality?: string; target?: string
   )
 }
 
+/* ── Chart components ── */
+const TIMELINE_SEGMENTS = [
+  { key: 'phase1', label: 'Ph 1', fill: '#fecaca' },
+  { key: 'phase2', label: 'Ph 2', fill: '#f87171' },
+  { key: 'phase3', label: 'Ph 3', fill: '#dc2626' },
+  { key: 'phase4', label: 'Ph 4', fill: '#991b1b' },
+  { key: 'no_phase', label: 'No ph', fill: '#e2e8f0' },
+  { key: 'observational', label: 'Obs.', fill: '#94a3b8' },
+] as const
+
+function PhaseTimelineChart({ rows }: { rows: ReadoutRow[] }) {
+  const currentYear = new Date().getFullYear()
+  return (
+    <ResponsiveContainer width="100%" height={170}>
+      <BarChart data={rows} margin={{ top: 4, right: 4, bottom: 0, left: -18 }} barCategoryGap="20%">
+        <XAxis dataKey="year" tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+        <YAxis tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} width={28} />
+        <Tooltip cursor={{ fill: 'var(--border-2)' }}
+          contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
+        <ReferenceLine x={currentYear} stroke="var(--text-4)" strokeDasharray="3 3" strokeWidth={1} />
+        {TIMELINE_SEGMENTS.map(seg => (
+          <Bar key={seg.key} dataKey={seg.key} name={seg.label} stackId="phase" fill={seg.fill} />
+        ))}
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+function PhaseBarChart({ stat }: { stat: CgtStat }) {
+  const data = [
+    { phase: 'Ph 1', count: stat.phase1_count, fill: '#fecaca' },
+    { phase: 'Ph 2', count: stat.phase2_count, fill: '#f87171' },
+    { phase: 'Ph 3', count: stat.phase3_count, fill: '#dc2626' },
+  ]
+  return (
+    <ResponsiveContainer width="100%" height={170}>
+      <BarChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -20 }} barCategoryGap="30%">
+        <XAxis dataKey="phase" tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} />
+        <YAxis tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} />
+        <Tooltip cursor={{ fill: 'var(--border-2)' }}
+          contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
+        <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+          {data.map(d => <Cell key={d.phase} fill={d.fill} />)}
+        </Bar>
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+function ConditionsChart({ rows }: { rows: { condition: string; trial_count: number }[] }) {
+  const max = Math.max(...rows.map(r => r.trial_count), 1)
+  const short = (s: string) => s.length > 38 ? s.slice(0, 36) + '…' : s
+  return (
+    <div>
+      {rows.map(r => (
+        <div key={r.condition} className="sponsor-row">
+          <div className="sponsor-name" title={r.condition} style={{ flex: '0 0 210px' }}>{short(r.condition)}</div>
+          <div className="sponsor-bar-track">
+            <div className="sponsor-bar-fill" style={{ width: `${(r.trial_count / max) * 100}%` }} />
+          </div>
+          <div className="sponsor-count">{r.trial_count}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function RegionsBarChart({ rows }: { rows: RegionRow[] }) {
+  const max = Math.max(...rows.map(r => r.count), 1)
+  return (
+    <div>
+      {rows.map(r => (
+        <div key={r.country} className="sponsor-row">
+          <div className="sponsor-name" style={{ flex: '0 0 120px' }}>{r.country}</div>
+          <div className="sponsor-bar-track">
+            <div className="sponsor-bar-fill" style={{ width: `${(r.count / max) * 100}%` }} />
+          </div>
+          <div className="sponsor-count">{r.count}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /* ── Detail view ── */
 function CgtDetail({ stat, onBack }: { stat: CgtStat; onBack: () => void }) {
   const [targets, setTargets] = useState<CgtTargetRow[]>([])
   const [selectedTarget, setSelectedTarget] = useState<string | null>(null)
+  const [conditions, setConditions] = useState<{ condition: string; trial_count: number }[]>([])
+  const [sponsors, setSponsors] = useState<{ sponsor: string; trial_count: number }[]>([])
+  const [readouts, setReadouts] = useState<ReadoutRow[]>([])
+  const [regions, setRegions] = useState<RegionRow[]>([])
+  const [chartsLoading, setChartsLoading] = useState(true)
 
   useEffect(() => {
     fetchCgtTargets(stat.modality).then(setTargets)
+    setChartsLoading(true)
+    Promise.all([
+      fetchCgtConditions(stat.modality, 15),
+      fetchCgtSponsors(stat.modality, 10),
+      fetchReadouts({ cgt_modality: stat.modality }),
+      fetchRegions({ cgt_modality: stat.modality, limit: 10 }),
+    ]).then(([c, s, r, rg]) => {
+      setConditions(c); setSponsors(s); setReadouts(r); setRegions(rg)
+      setChartsLoading(false)
+    })
   }, [stat.modality])
 
   return (
@@ -201,7 +301,82 @@ function CgtDetail({ stat, onBack }: { stat: CgtStat; onBack: () => void }) {
           </div>
         )}
 
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
+
+          {/* ── Charts row ── */}
+          <div style={{ display: 'flex', gap: 20 }}>
+            {/* Phase timeline */}
+            <div className="card" style={{ flex: '2 1 0' }}>
+              <div className="card-title">Primary completion timeline</div>
+              <div className="card-subtitle">By phase · {readouts.length} years with data</div>
+              {chartsLoading
+                ? <div className="skeleton" style={{ height: 160 }} />
+                : readouts.length > 0
+                  ? <PhaseTimelineChart rows={readouts} />
+                  : <p style={{ fontSize: 13, color: 'var(--text-4)' }}>No completion dates available</p>
+              }
+            </div>
+
+            {/* Phase donut summary */}
+            <div className="card" style={{ flex: '1 1 0' }}>
+              <div className="card-title">Trials by phase</div>
+              <div className="card-subtitle">All {stat.trial_count.toLocaleString()} trials</div>
+              {chartsLoading
+                ? <div className="skeleton" style={{ height: 160 }} />
+                : <PhaseBarChart stat={stat} />
+              }
+            </div>
+          </div>
+
+          {/* ── Conditions + Regions row ── */}
+          <div style={{ display: 'flex', gap: 20 }}>
+            {/* Top conditions */}
+            <div className="card" style={{ flex: 1 }}>
+              <div className="card-title">Top indications</div>
+              <div className="card-subtitle">{conditions.length} conditions</div>
+              {chartsLoading
+                ? <div className="skeleton" style={{ height: 180 }} />
+                : <ConditionsChart rows={conditions} />
+              }
+            </div>
+
+            {/* Regions */}
+            {regions.length > 0 && (
+              <div className="card" style={{ flex: 1 }}>
+                <div className="card-title">Trial sites by country</div>
+                <div className="card-subtitle">Top {regions.length} countries</div>
+                {chartsLoading
+                  ? <div className="skeleton" style={{ height: 180 }} />
+                  : <RegionsBarChart rows={regions} />
+                }
+              </div>
+            )}
+          </div>
+
+          {/* ── Sponsor bar ── */}
+          {sponsors.length > 0 && (
+            <div className="card">
+              <div className="card-title">Top sponsors</div>
+              <div className="card-subtitle">By trial count</div>
+              {chartsLoading
+                ? <div className="skeleton" style={{ height: 120 }} />
+                : sponsors.map(s => {
+                    const max = sponsors[0]?.trial_count ?? 1
+                    return (
+                      <div key={s.sponsor} className="sponsor-row">
+                        <div className="sponsor-name" title={s.sponsor}>{s.sponsor}</div>
+                        <div className="sponsor-bar-track">
+                          <div className="sponsor-bar-fill" style={{ width: `${(s.trial_count / max) * 100}%` }} />
+                        </div>
+                        <div className="sponsor-count">{s.trial_count}</div>
+                      </div>
+                    )
+                  })
+              }
+            </div>
+          )}
+
+          {/* ── Trial list ── */}
           <div className="card">
             <div className="card-title" style={{ marginBottom: 16 }}>
               Trials {selectedTarget ? `— ${stat.modality} × ${selectedTarget}` : `— all ${stat.modality}`}

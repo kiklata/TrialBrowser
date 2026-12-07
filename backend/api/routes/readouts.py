@@ -20,8 +20,14 @@ def _normalise_phase(phase: str | None) -> str | None:
     return p if p.startswith("PHASE") else f"PHASE{p.replace('/', '_')}"
 
 
-# Shared join: trial set filtered by target or drug
-def _trial_set_sql(target: str | None, drug: str | None) -> str:
+# Shared join: trial set filtered by target, drug, or CGT modality
+def _trial_set_sql(target: str | None, drug: str | None, cgt_modality: str | None = None) -> tuple[str, dict]:
+    if cgt_modality:
+        return """
+            FROM cgt_annotations ca
+            JOIN trials t ON t.nct_id = ca.nct_id
+            WHERE ca.modality = :cgt_modality
+        """, {"cgt_modality": cgt_modality}
     if target:
         return """
             FROM targets tg
@@ -29,45 +35,45 @@ def _trial_set_sql(target: str | None, drug: str | None) -> str:
             JOIN trial_drugs td  ON td.drug_id   = dt.drug_id
             JOIN trials t        ON t.nct_id     = td.nct_id
             WHERE lower(tg.gene_symbol) = lower(:target)
-        """
+        """, {"target": target}
     return """
         FROM drugs d
         JOIN trial_drugs td ON td.drug_id = d.id
         JOIN trials t       ON t.nct_id   = td.nct_id
         WHERE lower(d.name) = lower(:drug)
-    """
+    """, {"drug": drug}
 
 
 @router.get("/readouts")
 def readouts(
-    target:    str | None = Query(None, description="Gene symbol, e.g. 'GLP1R'"),
-    drug:      str | None = Query(None, description="Drug name, e.g. 'semaglutide'"),
-    phase:     str | None = Query(None),
-    year_from: int = Query(2008, ge=2000),
-    year_to:   int = Query(2032, le=2040),
+    target:       str | None = Query(None),
+    drug:         str | None = Query(None),
+    cgt_modality: str | None = Query(None),
+    phase:        str | None = Query(None),
+    year_from:    int = Query(2008, ge=2000),
+    year_to:      int = Query(2032, le=2040),
     db: Session = Depends(get_db),
 ):
-    """Primary completions per year, broken down by phase (for stacked bars)."""
-    if not target and not drug:
+    """Primary completions per year, broken down by phase."""
+    if not target and not drug and not cgt_modality:
         return []
 
     phase_filter = _normalise_phase(phase)
     phase_clause = "AND t.phase = :phase" if phase_filter else ""
-    params = {"phase": phase_filter, "y_from": year_from, "y_to": year_to}
-    base = _trial_set_sql(target, drug)
-    params["target" if target else "drug"] = target or drug
+    base, params = _trial_set_sql(target, drug, cgt_modality)
+    params.update({"phase": phase_filter, "y_from": year_from, "y_to": year_to})
 
     rows = db.execute(text(f"""
         SELECT
             EXTRACT(YEAR FROM t.primary_completion_date)::int AS year,
-            COUNT(DISTINCT t.nct_id) FILTER (WHERE t.phase = 'PHASE1')                        AS phase1,
-            COUNT(DISTINCT t.nct_id) FILTER (WHERE t.phase IN ('PHASE2','PHASE2_3'))         AS phase2,
-            COUNT(DISTINCT t.nct_id) FILTER (WHERE t.phase = 'PHASE3' OR t.phase = 'PHASE2_3') AS phase3,
-            COUNT(DISTINCT t.nct_id) FILTER (WHERE t.phase = 'PHASE4')                        AS phase4,
+            COUNT(DISTINCT t.nct_id) FILTER (WHERE t.phase = 'PHASE1')                              AS phase1,
+            COUNT(DISTINCT t.nct_id) FILTER (WHERE t.phase IN ('PHASE2','PHASE2_3'))                AS phase2,
+            COUNT(DISTINCT t.nct_id) FILTER (WHERE t.phase = 'PHASE3' OR t.phase = 'PHASE2_3')     AS phase3,
+            COUNT(DISTINCT t.nct_id) FILTER (WHERE t.phase = 'PHASE4')                              AS phase4,
             COUNT(DISTINCT t.nct_id) FILTER (WHERE (t.phase IS NULL OR t.phase = 'NA')
-                                  AND t.study_type != 'OBSERVATIONAL')                        AS no_phase,
-            COUNT(DISTINCT t.nct_id) FILTER (WHERE t.study_type = 'OBSERVATIONAL')            AS observational,
-            COUNT(DISTINCT t.nct_id)                                                          AS count
+                                  AND t.study_type != 'OBSERVATIONAL')                              AS no_phase,
+            COUNT(DISTINCT t.nct_id) FILTER (WHERE t.study_type = 'OBSERVATIONAL')                  AS observational,
+            COUNT(DISTINCT t.nct_id)                                                                AS count
         {base}
           AND t.primary_completion_date IS NOT NULL
           {phase_clause}
@@ -79,28 +85,66 @@ def readouts(
 
 @router.get("/regions")
 def regions(
-    target:    str | None = Query(None),
-    drug:      str | None = Query(None),
-    limit:     int = Query(15, ge=1, le=50),
+    target:       str | None = Query(None),
+    drug:         str | None = Query(None),
+    cgt_modality: str | None = Query(None),
+    limit:        int = Query(15, ge=1, le=50),
     db: Session = Depends(get_db),
 ):
-    """Trial counts by country for a target or drug context."""
-    if not target and not drug:
+    """Trial counts by country."""
+    if not target and not drug and not cgt_modality:
         return []
-    base = _trial_set_sql(target, drug)
-    params: dict = {"target" if target else "drug": target or drug, "limit": limit}
+    base, params = _trial_set_sql(target, drug, cgt_modality)
+    params["limit"] = limit
 
     rows = db.execute(text(f"""
-        WITH trial_set AS (
-            SELECT DISTINCT t.nct_id
-            {base}
-        )
-        SELECT tc.country,
-               COUNT(*) AS count
+        WITH trial_set AS (SELECT DISTINCT t.nct_id {base})
+        SELECT tc.country, COUNT(*) AS count
         FROM trial_countries tc
         JOIN trial_set ts ON ts.nct_id = tc.nct_id
         GROUP BY tc.country
         ORDER BY count DESC
         LIMIT :limit
     """), params).mappings().all()
+    return [dict(r) for r in rows]
+
+
+@router.get("/cgt/conditions")
+def cgt_conditions(
+    modality: str = Query(...),
+    limit:    int = Query(15, ge=1, le=50),
+    db: Session = Depends(get_db),
+):
+    """Top conditions/indications for a CGT modality."""
+    rows = db.execute(text("""
+        SELECT c.condition, COUNT(DISTINCT c.nct_id) AS trial_count
+        FROM conditions c
+        WHERE c.nct_id IN (
+            SELECT DISTINCT nct_id FROM cgt_annotations WHERE modality = :modality
+        )
+        GROUP BY c.condition
+        ORDER BY trial_count DESC
+        LIMIT :limit
+    """), {"modality": modality, "limit": limit}).mappings().all()
+    return [dict(r) for r in rows]
+
+
+@router.get("/cgt/sponsors")
+def cgt_sponsors(
+    modality: str = Query(...),
+    limit:    int = Query(10, ge=1, le=30),
+    db: Session = Depends(get_db),
+):
+    """Top sponsors for a CGT modality."""
+    rows = db.execute(text("""
+        SELECT t.lead_sponsor AS sponsor, COUNT(DISTINCT t.nct_id) AS trial_count
+        FROM trials t
+        WHERE t.nct_id IN (
+            SELECT DISTINCT nct_id FROM cgt_annotations WHERE modality = :modality
+        )
+          AND t.lead_sponsor IS NOT NULL
+        GROUP BY t.lead_sponsor
+        ORDER BY trial_count DESC
+        LIMIT :limit
+    """), {"modality": modality, "limit": limit}).mappings().all()
     return [dict(r) for r in rows]

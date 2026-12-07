@@ -68,14 +68,14 @@ export async function fetchSponsors(
 }
 
 export async function fetchReadouts(
-  params: { target?: string; drug?: string; phase?: string }
+  params: { target?: string; drug?: string; cgt_modality?: string; phase?: string }
 ): Promise<ReadoutRow[]> {
   const r = await fetch(`/api/readouts?${qs(params as Record<string, string>)}`)
   return r.json()
 }
 
 export async function fetchRegions(
-  params: { target?: string; drug?: string; limit?: number }
+  params: { target?: string; drug?: string; cgt_modality?: string; limit?: number }
 ): Promise<RegionRow[]> {
   const r = await fetch(`/api/regions?${qs(params as Record<string, string | number>)}`)
   return r.json()
@@ -148,5 +148,15 @@ export async function fetchCgtTrials(params: {
   page?: number; page_size?: number; sort?: string; sort_dir?: string
 }): Promise<{ total: number; page: number; page_size: number; items: CgtTrial[] }> {
   const r = await fetch(`/api/cgt/trials?${qs(params as Record<string, string | number>)}`)
+  return r.json()
+}
+
+export async function fetchCgtConditions(modality: string, limit = 15): Promise<{ condition: string; trial_count: number }[]> {
+  const r = await fetch(`/api/cgt/conditions?modality=${encodeURIComponent(modality)}&limit=${limit}`)
+  return r.json()
+}
+
+export async function fetchCgtSponsors(modality: string, limit = 10): Promise<{ sponsor: string; trial_count: number }[]> {
+  const r = await fetch(`/api/cgt/sponsors?modality=${encodeURIComponent(modality)}&limit=${limit}`)
   return r.json()
 }
