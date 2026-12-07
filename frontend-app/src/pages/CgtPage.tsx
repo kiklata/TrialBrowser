@@ -1,6 +1,6 @@
 // CGT (Cell & Gene Therapy) tab — two-level landing: category → cell_type → modality
 import { useEffect, useState } from 'react'
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine, PieChart, Pie, Legend as PieLegend } from 'recharts'
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine, PieChart, Pie, Legend } from 'recharts'
 import { fetchCgtStats, fetchCgtTargets, fetchCgtTrials, fetchCgtConditions, fetchCgtSponsors, fetchCgtStatus, fetchReadouts, fetchRegions } from '../api'
 import type { CgtStat, CgtTargetRow, CgtTrial, ReadoutRow, RegionRow } from '../types'
 
@@ -285,8 +285,7 @@ function StatusDonut({ rows }: { rows: { status: string; trial_count: number }[]
           contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 11 }}
           formatter={(v: number) => [v.toLocaleString(), '']}
         />
-        <PieLegend
-          iconType="circle"
+        <Legend          iconType="circle"
           iconSize={7}
           wrapperStyle={{ fontSize: 10 }}
         />
