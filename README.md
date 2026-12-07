@@ -2,22 +2,38 @@
 
 A clinical trial intelligence platform powered by [ClinicalTrials.gov](https://clinicaltrials.gov) data. Browse, filter, and analyze 600,000+ trials by drug, target, sponsor, and indication.
 
+<p align="center">
+  <img src="docs/screenshot_readouts.png" alt="TrialBrowser — PDCD1 Readouts dashboard" width="880">
+</p>
+
 ![Stack](https://img.shields.io/badge/stack-FastAPI%20%7C%20PostgreSQL%20%7C%20React-blue)
 ![Data](https://img.shields.io/badge/data-ClinicalTrials.gov%20API%20v2-green)
 
 ## Screenshots
 
-| Targets — Landscape | Targets — Readouts |
-|---------------------|--------------------|
-| ![Targets tab](docs/screenshot_targets.png) | ![Readouts tab](docs/screenshot_readouts.png) |
+<details>
+<summary><b>Click to view all screenshots</b> (Landscape · Readouts · Drugs · Trials · Sponsors · CGT)</summary>
+<br>
 
-| Drugs | Trials |
-|-------|--------|
-| ![Drugs tab](docs/screenshot_drugs.png) | ![Trials tab](docs/screenshot_trials.png) |
+**Targets — Landscape** (drug × phase heatmap)
+<p><img src="docs/screenshot_targets.png" alt="Targets landscape" width="880"></p>
 
-| Sponsors | CGT (Cell & Gene Therapy) |
-|----------|--------------------------|
-| ![Sponsors tab](docs/screenshot_sponsors.png) | ![CGT tab](docs/screenshot_cgt.png) |
+**Targets — Readouts** (4-chart dashboard)
+<p><img src="docs/screenshot_readouts.png" alt="Targets readouts" width="880"></p>
+
+**Drugs**
+<p><img src="docs/screenshot_drugs.png" alt="Drugs tab" width="880"></p>
+
+**Trials**
+<p><img src="docs/screenshot_trials.png" alt="Trials tab" width="880"></p>
+
+**Sponsors**
+<p><img src="docs/screenshot_sponsors.png" alt="Sponsors tab" width="880"></p>
+
+**CGT — Cell & Gene Therapy**
+<p><img src="docs/screenshot_cgt.png" alt="CGT tab" width="880"></p>
+
+</details>
 
 ## Features
 
