@@ -38,6 +38,10 @@ if [ "$1" = "update" ]; then
   python3 -m pipeline.run --since "$SINCE" 2>&1 | tee "$LOG"
 
   echo ""
+  section "Fetching ChEMBL mechanisms for new drugs"
+  python3 -m pipeline.fetch_mechanisms 2>&1 | tee -a "$LOG"
+
+  echo ""
   section "Rebuilding drug links & search index"
   python3 - <<'PYEOF' 2>&1 | tee -a "$LOG"
 import psycopg
