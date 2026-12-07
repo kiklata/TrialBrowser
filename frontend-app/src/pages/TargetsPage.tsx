@@ -73,6 +73,11 @@ export function TargetsPage({ onSelect, type = 'target' }: Props) {
           : showing.map(t => (
               <button key={t.topic} className="target-card" onClick={() => onSelect(t.topic)}>
                 <div className="target-card-name">{t.topic}</div>
+                {(t.subunit_count ?? 1) > 1 && (
+                  <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 600, marginBottom: 4 }}>
+                    {t.family} · {t.subunit_count} subunits
+                  </div>
+                )}
                 <div className="target-stats">
                   <div>
                     <div className="target-stat-value">{t.trial_count.toLocaleString()}</div>

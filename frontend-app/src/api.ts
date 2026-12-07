@@ -4,6 +4,9 @@ import type { LandscapeRow, SponsorRow, ReadoutRow, TrialsResponse } from './typ
 export interface TargetSummary {
   topic: string
   full_name: string
+  family: string | null
+  subunit_count: number | null
+  member_genes: string[] | null
   drug_count: number
   trial_count: number
   phase3_count: number
