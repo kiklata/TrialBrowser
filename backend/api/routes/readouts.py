@@ -21,13 +21,18 @@ def _normalise_phase(phase: str | None) -> str | None:
 
 
 # Shared join: trial set filtered by target, drug, or CGT modality
-def _trial_set_sql(target: str | None, drug: str | None, cgt_modality: str | None = None) -> tuple[str, dict]:
+def _trial_set_sql(target: str | None, drug: str | None, cgt_modality: str | None = None, sponsor: str | None = None) -> tuple[str, dict]:
     if cgt_modality:
         return """
             FROM cgt_annotations ca
             JOIN trials t ON t.nct_id = ca.nct_id
             WHERE ca.modality = :cgt_modality
         """, {"cgt_modality": cgt_modality}
+    if sponsor:
+        return """
+            FROM trials t
+            WHERE t.lead_sponsor = :sponsor
+        """, {"sponsor": sponsor}
     if target:
         return """
             FROM targets tg
@@ -49,18 +54,19 @@ def readouts(
     target:       str | None = Query(None),
     drug:         str | None = Query(None),
     cgt_modality: str | None = Query(None),
+    sponsor:      str | None = Query(None),
     phase:        str | None = Query(None),
     year_from:    int = Query(2008, ge=2000),
     year_to:      int = Query(2032, le=2040),
     db: Session = Depends(get_db),
 ):
     """Primary completions per year, broken down by phase."""
-    if not target and not drug and not cgt_modality:
+    if not target and not drug and not cgt_modality and not sponsor:
         return []
 
     phase_filter = _normalise_phase(phase)
     phase_clause = "AND t.phase = :phase" if phase_filter else ""
-    base, params = _trial_set_sql(target, drug, cgt_modality)
+    base, params = _trial_set_sql(target, drug, cgt_modality, sponsor)
     params.update({"phase": phase_filter, "y_from": year_from, "y_to": year_to})
 
     rows = db.execute(text(f"""

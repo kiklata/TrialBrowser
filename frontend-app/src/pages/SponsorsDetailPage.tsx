@@ -1,9 +1,11 @@
-// Sponsor detail page — stats, top drugs table, phase bar chart
+// Sponsor detail page — stats, top drugs table, phase bar chart, readout timeline
 import { useEffect, useState } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 import type { SponsorDetail } from '../api'
-import { fetchSponsorDetail } from '../api'
+import { fetchSponsorDetail, fetchReadouts } from '../api'
+import { ReadoutChart } from '../components/ReadoutChart'
 import { TrialsList } from '../components/TrialsList'
+import type { ReadoutRow } from '../types'
 
 interface Props {
   name: string
@@ -20,13 +22,20 @@ const PHASE_COLORS: Record<string, string> = {
 }
 
 export function SponsorsDetailPage({ name }: Props) {
-  const [data,    setData]    = useState<SponsorDetail[]>([])
-  const [loading, setLoading] = useState(true)
-  const [selected, setSelected] = useState(0)  // which sponsor row is active
+  const [data,     setData]     = useState<SponsorDetail[]>([])
+  const [loading,  setLoading]  = useState(true)
+  const [selected, setSelected] = useState(0)
+  const [readouts, setReadouts] = useState<ReadoutRow[]>([])
 
   useEffect(() => {
     setLoading(true)
-    fetchSponsorDetail(name).then(d => { setData(d); setLoading(false) })
+    fetchSponsorDetail(name).then(d => {
+      setData(d)
+      setLoading(false)
+      if (d.length > 0) {
+        fetchReadouts({ sponsor: d[0].sponsor }).then(setReadouts)
+      }
+    })
   }, [name])
 
   if (loading) {
@@ -47,15 +56,19 @@ export function SponsorsDetailPage({ name }: Props) {
 
   const sp = data[selected]
 
-  // Phase chart data — ordered sensibly
+  // Phase chart data — merge NA into 'No phase', ordered sensibly
   const PHASE_ORDER = ['PHASE1', 'PHASE2', 'PHASE2_3', 'PHASE3', 'PHASE4', 'OBSERVATIONAL', 'No phase']
-  const phaseChart = sp.phase_breakdown
-    .slice()
-    .sort((a, b) => PHASE_ORDER.indexOf(a.phase) - PHASE_ORDER.indexOf(b.phase))
-    .map(p => ({
-      phase: p.phase.replace('PHASE', 'Ph ').replace('_', '/'),
-      count: p.count,
-      fill:  PHASE_COLORS[p.phase] ?? '#94a3b8',
+  const mergedPhases = new Map<string, number>()
+  for (const p of sp.phase_breakdown) {
+    const key = (p.phase === 'NA' || p.phase === '' || p.phase === null) ? 'No phase' : p.phase
+    mergedPhases.set(key, (mergedPhases.get(key) ?? 0) + p.count)
+  }
+  const phaseChart = [...mergedPhases.entries()]
+    .sort((a, b) => PHASE_ORDER.indexOf(a[0]) - PHASE_ORDER.indexOf(b[0]))
+    .map(([phase, count]) => ({
+      phase: phase.replace('PHASE', 'Ph ').replace('_', '/'),
+      count,
+      fill:  PHASE_COLORS[phase] ?? '#94a3b8',
     }))
 
   return (
@@ -123,14 +136,14 @@ export function SponsorsDetailPage({ name }: Props) {
           {/* Phase bar chart */}
           <div className="card">
             <div className="card-title">Trials by phase</div>
-            <div className="card-subtitle">{sp.trial_count} total</div>
+            <div className="card-subtitle">{sp.trial_count.toLocaleString()} total</div>
             <ResponsiveContainer width="100%" height={160}>
               <BarChart data={phaseChart} margin={{ top: 4, right: 8, bottom: 0, left: -20 }} barCategoryGap="25%">
                 <XAxis dataKey="phase" tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: 'var(--text-4)' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   contentStyle={{ border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }}
-                  formatter={(v) => [v, 'Trials']}
+                  formatter={(v: number) => [`${v.toLocaleString()} (${((v / sp.trial_count) * 100).toFixed(0)}%)`, 'Trials']}
                 />
                 <Bar dataKey="count" radius={[3, 3, 0, 0]}>
                   {phaseChart.map(entry => <Cell key={entry.phase} fill={entry.fill} />)}
@@ -138,6 +151,15 @@ export function SponsorsDetailPage({ name }: Props) {
               </BarChart>
             </ResponsiveContainer>
           </div>
+
+          {/* Completion timeline */}
+          {readouts.length > 0 && (
+            <div className="card">
+              <div className="card-title">Primary completion timeline</div>
+              <div className="card-subtitle">{readouts.length} years with data</div>
+              <ReadoutChart rows={readouts} />
+            </div>
+          )}
         </div>
 
         {/* ── Right column ──────────────────────────── */}

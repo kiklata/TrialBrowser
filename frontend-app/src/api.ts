@@ -68,7 +68,7 @@ export async function fetchSponsors(
 }
 
 export async function fetchReadouts(
-  params: { target?: string; drug?: string; cgt_modality?: string; phase?: string }
+  params: { target?: string; drug?: string; cgt_modality?: string; sponsor?: string; phase?: string }
 ): Promise<ReadoutRow[]> {
   const r = await fetch(`/api/readouts?${qs(params as Record<string, string>)}`)
   return r.json()
